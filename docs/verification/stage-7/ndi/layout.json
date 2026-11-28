@@ -1,0 +1,76 @@
+{
+  "checkCount": 6,
+  "checks": [
+    "Separate process published an inbox feed",
+    "Selected video feeds the regular Metal composition with matching display pixels",
+    "A running sender's timed color change appears in both output halves",
+    "Loss expires an unchanged frame and the assigned surface renders black",
+    "A replacement producer recovers without reassigning the surface",
+    "Schema 17 reopens the logical feed without rearming the session"
+  ],
+  "elapsedSeconds": 2.360765833291225,
+  "fixtureSize": [
+    96,
+    64
+  ],
+  "hardwareVerification": false,
+  "logicalOutputs": 1,
+  "measurements": {
+    "fixtureChangeToMetalSeconds": 0.07922462496208027,
+    "lossAfterProducerStopSeconds": 1.0048488333122805
+  },
+  "passed": true,
+  "samplesRGBA": [
+    [
+      222,
+      92,
+      24,
+      255
+    ],
+    [
+      24,
+      42,
+      212,
+      255
+    ],
+    [
+      24,
+      42,
+      212,
+      255
+    ],
+    [
+      222,
+      92,
+      24,
+      255
+    ],
+    [
+      0,
+      0,
+      0,
+      255
+    ],
+    [
+      0,
+      0,
+      0,
+      255
+    ],
+    [
+      222,
+      92,
+      24,
+      255
+    ],
+    [
+      24,
+      42,
+      212,
+      255
+    ]
+  ],
+  "scope": "external-video-layout",
+  "surfaceCount": 1,
+  "timestampUTC": "2026-11-28T18:50:52Z"
+}

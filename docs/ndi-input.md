@@ -21,7 +21,7 @@ In the External Video panel, select `ndi-feed` and add it to Media. Assign the f
 
 ## Verification with an independent sender
 
-Run the native test on a licensed SDK setup with a designated test network. Use `--loopback` on a host restricted to loopback interfaces. Use `--test-network` for a designated network where the SDK can perform ordinary source discovery. The NDI configuration applies per process. The SDK may still use mDNS for discovery. [NDI configuration](https://docs.ndi.video/all/developing-with-ndi/sdk/configuration-files)
+Build the current checkout with `./scripts/build.sh` and run the native test on a licensed SDK setup with a designated test network. Use `--loopback` on a host restricted to loopback interfaces. Use `--test-network` for a designated network where the SDK can perform ordinary source discovery. The NDI configuration applies per process. The SDK may still use mDNS for discovery. [NDI configuration](https://docs.ndi.video/all/developing-with-ndi/sdk/configuration-files)
 
 ```sh
 dist/ApertureCue.app/Contents/MacOS/ApertureCue --ndi-loopback-test \
@@ -31,3 +31,5 @@ dist/ApertureCue.app/Contents/MacOS/ApertureCue --ndi-loopback-test \
 The test starts a separate sender process with an original 96×64 image, waits for its exact SDK source identity, then starts the receiver. It compares both halves at the production Metal output, measures a timed color change during playback, checks black on loss, checks recovery when the sender restarts and checks that reopening the project starts disarmed. The steady-state result measures the whole path from the test trigger through a sender tick, the receiver, the inbox and rendered pixels. Separate acquisition and recovery measurements include startup and discovery. The report path is `artifacts/local/ndi-loopback/report.json`.
 
 `--external-video-layout-test` uses the same image layout through an original local frame writer. Its report covers the inbox, channel order, vertical orientation, Metal output and loss recovery. SDK interoperability requires the separate sender test above.
+
+The signed native build passed the local layout test, including the in-stream color change. The optional helper compiled against separately published MIT headers and passed its frame-contract checks. [Native layout](verification/stage-7/ndi/layout.json) · [Helper build](verification/stage-7/ndi/helper-build.json) · [Open SDK test](verification/stage-7/ndi/runtime-gate.json)

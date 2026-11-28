@@ -1,0 +1,13 @@
+{
+  "date": "2026-11-28",
+  "installedNDIRuntimeFound": false,
+  "vendorRuntimeExecuted": false,
+  "vendorLicenseAcceptedDuringTask": false,
+  "verificationBlockedBy": "An official arm64 NDI 6 dylib that is locally available and authorized for the test.",
+  "firstPartySources": [
+    "https://ndi.video/for-developers/ndi-sdk/download/",
+    "https://docs.ndi.video/all/developing-with-ndi/sdk/licensing",
+    "https://docs.ndi.video/all/developing-with-ndi/sdk/software-distribution",
+    "https://docs.ndi.video/all/developing-with-ndi/sdk/platform-considerations"
+  ]
+}

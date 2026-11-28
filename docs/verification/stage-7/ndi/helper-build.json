@@ -1,0 +1,20 @@
+{
+  "architecture": "arm64",
+  "minimumOS": "13.0",
+  "NDIHeaderProvenance": "DistroAV public MIT-marked copies at fa41b38f18f07acc3c041e382e091a196fc12db0",
+  "helperSHA256": "f944c42f2ccf453401a9904576f2c75b08abdf961a88b3725f7c5b3c3a19e60e",
+  "systemLibrariesOnly": true,
+  "fixtureContractChecks": [
+    "BGRA and BGRX exact binary record with stride and alpha handling",
+    "Rejected malformed sizes, formats, pointer, strides, sequence and feed names"
+  ],
+  "negativeNativePreflight": [
+    "missing library",
+    "invalid mode, feed and ready file",
+    "untrusted inbox marker and symlink",
+    "loopback preflight refused active non-loopback interfaces",
+    "private test configuration cleaned after failure"
+  ],
+  "NDITransportVerified": false,
+  "hardwareVerification": false
+}

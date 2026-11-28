@@ -1,0 +1,18 @@
+{
+  "sourceCommit": "bd6f2572751382216d360df391ef2115d291c30f",
+  "executableSHA256": "bce617cd1fc38ee7392dc5aff7f4711e6110e5d3a16b21c23dda76fb9d116a7a",
+  "architecture": "arm64",
+  "minimumOS": "13.0",
+  "signature": "ad hoc; strictly verified from an attribute-free copy with byte-identical executable and core library",
+  "nativeChecks": {
+    "layout": 6,
+    "external-video": 5,
+    "syphon-regression": 5,
+    "media-playback": 13
+  },
+  "missingRuntimePreflightExitCode": 2,
+  "standaloneCoreMethods": 217,
+  "standaloneCoreFailures": 0,
+  "NDITransportVerified": false,
+  "hardwareVerification": false
+}
