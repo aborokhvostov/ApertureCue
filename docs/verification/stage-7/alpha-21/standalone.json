@@ -1,0 +1,7 @@
+{
+  "methods": 217,
+  "failedAssertions": 0,
+  "runner": "standalone assertion harness",
+  "architecture": "arm64",
+  "hardwareVerification": false
+}

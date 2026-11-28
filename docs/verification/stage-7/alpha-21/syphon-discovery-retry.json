@@ -1,0 +1,23 @@
+{
+  "initial": {
+    "checkCount": 0,
+    "checks": [],
+    "elapsedSeconds": 14.573789125017356,
+    "error": "The independent Syphon receiver did not discover the output",
+    "hardwareVerification": false,
+    "height": 360,
+    "passed": false,
+    "routeCount": 2,
+    "soakRequestedSeconds": 120,
+    "surfaceCount": 3,
+    "timestampUTC": "2026-11-28T18:23:59Z",
+    "width": 640
+  },
+  "passingRetry": {
+    "mode": "syphon-output-test",
+    "exitCode": 0,
+    "elapsedSeconds": 126.714,
+    "startedAt": "2026-11-28T18:28:25+00:00",
+    "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+  }
+}

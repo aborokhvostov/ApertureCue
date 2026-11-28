@@ -1,0 +1,52 @@
+{
+  "checkCount": 5,
+  "checks": [
+    "HEIF auxiliary distance map turns nearer values brighter",
+    "JPEG auxiliary Float16 disparity follows EXIF orientation and maps larger disparity to brighter pixels",
+    "Color-only images give a useful error and constant depth uses a defined mid gray",
+    "Atomic PNG export preserves the selected HEIF, including when the output path aliases it",
+    "The imported depth image renders through the standard aperture surface and Metal compositor"
+  ],
+  "elapsedSeconds": 2.073530916706659,
+  "fixtureCodecs": [
+    "HEIF with DepthFloat32",
+    "JPEG with DisparityFloat16"
+  ],
+  "fixtureMapSize": [
+    64,
+    32
+  ],
+  "hardwareVerification": false,
+  "passed": true,
+  "renderSamplesRGBA": [
+    [
+      255,
+      255,
+      255,
+      255
+    ],
+    [
+      170,
+      170,
+      170,
+      255
+    ],
+    [
+      85,
+      85,
+      85,
+      255
+    ],
+    [
+      0,
+      0,
+      0,
+      255
+    ]
+  ],
+  "renderSize": [
+    64,
+    32
+  ],
+  "timestampUTC": "2026-11-28T18:20:59Z"
+}

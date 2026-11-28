@@ -1,0 +1,21 @@
+{
+  "checkCount": 6,
+  "checks": [
+    "An independent test host pressed a plugin key through WebSocket and real UDP, toggling the editor show",
+    "Real UDP maps by UUID across reordering, coalesces faders and supports Undo/Redo",
+    "Canonical OSC paths write in displayed units and publish the same value in the live Query tree",
+    "Learn consumes one control without applying it and mapped 14-bit CC keeps its exact resolution",
+    "Main mailbox remains bounded, canceled generations cannot dispatch, and an explicit OSC peer is enforced",
+    "Save/Open preserves saved maps and stops OSC, MIDI and Query"
+  ],
+  "details": {
+    "mailboxDroppedCommands": 1792
+  },
+  "elapsedSeconds": 2.627062791667413,
+  "failure": "",
+  "hardwareVerification": false,
+  "passed": true,
+  "platform": "Version 26.6.2 (Build 25G83)",
+  "schemaVersion": 1,
+  "timestampUTC": "2026-11-28T18:21:02Z"
+}

@@ -1,0 +1,17 @@
+{
+  "initial": {
+    "mode": "midi-time-code-test",
+    "exitCode": 1,
+    "elapsedSeconds": 6.737,
+    "startedAt": "2026-11-28T18:24:45+00:00",
+    "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+  },
+  "passingRetry": {
+    "mode": "midi-time-code-test",
+    "exitCode": 0,
+    "elapsedSeconds": 6.253,
+    "startedAt": "2026-11-28T18:28:19+00:00",
+    "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+  },
+  "initialDiagnostic": "FAIL MIDI time code: Selected virtual source full-frame locate did not arrive"
+}

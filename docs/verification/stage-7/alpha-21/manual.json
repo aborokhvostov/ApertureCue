@@ -1,0 +1,12 @@
+{
+  "sourceCommit": "4cdd3377c5352193d428745743204ebea35169e7",
+  "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f",
+  "localDate": "2026-11-28",
+  "checks": [
+    "LaunchServices opened the signed app from the fresh ZIP extraction.",
+    "Devices listed Syphon output and Import depth image.",
+    "The Syphon output panel opened with Choose helper available and Start disabled until a helper is selected.",
+    "Quit closed the test instance."
+  ],
+  "hardwareVerification": false
+}

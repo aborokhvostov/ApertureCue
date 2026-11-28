@@ -1,0 +1,27 @@
+{
+  "sourceCommit": "4cdd3377c5352193d428745743204ebea35169e7",
+  "runID": 46174925013,
+  "url": "https://github.com/aborokhvostov/ApertureCue/actions/runs/46174925013",
+  "conclusion": "success",
+  "macos": {
+    "jobID": 141071348134,
+    "swift": "6.1.2",
+    "testCount": 217,
+    "failures": 0,
+    "suiteSeconds": 16.744,
+    "swiftPMReleaseBuild": true,
+    "nativeBundle": true,
+    "archive": true,
+    "artifact": true,
+    "workflowArtifactID": 15275881033,
+    "workflowArtifactSHA256": "f5f8a4fae1f657fd281754ac8cad4b33647ad4d65b9baf0982d475e1eac861ac",
+    "workflowArchiveSHA256": "670355a3b496f1dbc2db94c09d56c8f476c44372daf4a08ee97bbb66018e6c3e"
+  },
+  "linux": {
+    "jobID": 141071348358,
+    "swift": "6.0.3",
+    "testCount": 217,
+    "failures": 0,
+    "suiteSeconds": 6.197
+  }
+}

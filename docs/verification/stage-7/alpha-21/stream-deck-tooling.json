@@ -1,0 +1,9 @@
+{
+  "node": "24.22.3",
+  "nodeTests": 2,
+  "failures": 0,
+  "packager": "@elgato/cli 1.10.5",
+  "validationWarnings": 0,
+  "hardwareVerification": false,
+  "scope": "A separate test process scripts keyDown via the documented WebSocket protocol. A real UDP receiver and the native ApertureCue mapping both report the action."
+}

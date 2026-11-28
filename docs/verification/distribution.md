@@ -324,3 +324,18 @@ The Apple Silicon app targets macOS 13+ and uses ad hoc signing without notariza
 CRC, safe paths, app signature, executable mode and app/demo byte identity passed after fresh extraction. Ten modes passed from the extracted app. The GitHub tag resolves to the tested source. The server's SHA-256 and size match both local assets.
 
 [Distribution identity](stage-7/distribution.json) · [Release metadata](stage-7/release.json) · [Stage results and scope](../stage-7-completion.md)
+
+## Alpha 21
+
+[Alpha 21](https://github.com/aborokhvostov/ApertureCue/releases/tag/v0.1.0-alpha.21) was published on 28 November 2026 Europe/Moscow from
+`4cdd3377c5352193d428745743204ebea35169e7`. [GitHub Actions](https://github.com/aborokhvostov/ApertureCue/actions/runs/46174925013)
+passed 217 XCTest each on macOS and Linux and archived the macOS app with its original demos.
+
+The 47-entry Apple Silicon ZIP is 3,454,585 bytes and has SHA-256 `629da99f581c8ad760900d2a644a939bcfad8aeffcb48f2144564ef51e63fceb`.
+The separate Stream Deck plugin is 21,397 bytes and has SHA-256 `078ad7429a2854558980e01899569c151e16e42d256873e961f0b231667a1750`.
+The 197-byte SHA256SUMS has SHA-256 `a1037e2b58d259b6c5e6ce3fe3955a1aa3d17249ab7a396afd68845532dffc16`.
+The native bundle targets macOS 13 and uses ad hoc signing without notarization.
+CRC, paths, app signature, executable mode and byte identity matched the fresh extraction.
+Eight modes passed from the extracted app. The public tag and all three asset identities matched.
+
+[Native archive evidence](stage-7/alpha-21/distribution.json) · [Public release metadata](stage-7/alpha-21/release.json)

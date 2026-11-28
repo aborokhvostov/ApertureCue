@@ -1,0 +1,35 @@
+{
+  "initial": {
+    "mode": "lighting-transport-test",
+    "exitCode": 1,
+    "elapsedSeconds": 0.665,
+    "startedAt": "2026-11-28T18:21:49+00:00",
+    "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+  },
+  "initialReport": {
+    "checkCount": 0,
+    "checks": [],
+    "elapsedSeconds": 0.5413476250250824,
+    "error": "Probe did not filter the original simulated bindings",
+    "hardwareVerification": false,
+    "passed": false,
+    "reportVersion": 1,
+    "scope": "Real macOS UDP sockets on loopback only, original simulated Art-Net node, no device probes"
+  },
+  "passingRetries": [
+    {
+      "mode": "lighting-transport-test",
+      "exitCode": 0,
+      "elapsedSeconds": 2.609,
+      "startedAt": "2026-11-28T18:23:43+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "lighting-transport-test",
+      "exitCode": 0,
+      "elapsedSeconds": 1.943,
+      "startedAt": "2026-11-28T18:23:46+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    }
+  ]
+}

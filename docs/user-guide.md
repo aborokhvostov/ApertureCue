@@ -1,6 +1,6 @@
 # Руководство пользователя ApertureCue 0.1
 
-Это ранняя настольная сборка для macOS 13+. Руководство описывает alpha 20 и формат проекта schema 17. [Скачать alpha 20](https://github.com/aborokhvostov/ApertureCue/releases/tag/v0.1.0-alpha.20) · [Список сборок](https://github.com/aborokhvostov/ApertureCue/releases) · [Состояние проекта](status.md).
+Это ранняя настольная сборка для macOS 13+. Руководство описывает alpha 21 и формат проекта schema 17. [Скачать alpha 21](https://github.com/aborokhvostov/ApertureCue/releases/tag/v0.1.0-alpha.21) · [Список сборок](https://github.com/aborokhvostov/ApertureCue/releases) · [Состояние проекта](status.md).
 
 ## Запуск и демонстрационный проект
 
@@ -345,7 +345,7 @@ Interpolation относится к сегменту **после** выбран
 Для назначенной камеры кнопка **Reconnect camera** в инспекторе запрашивает повторное подключение того же устройства через macOS.
 
 - **Devices → Syphon output…** публикует выбранный логический выход. Соберите помощник, выберите его в панели, задайте имя и нажмите **Start Syphon output**. [Подключение Syphon-выхода](syphon-output.md)
-- **Devices → Import depth image…** читает встроенную карту глубины или диспаритета из HEIF/JPEG. Укажите отдельный PNG для результата. После сохранения импортируйте его на поверхность обычным назначением из Media.
+- **Devices → Import depth image…** читает встроенную карту глубины или диспаритета из HEIF/JPEG. Укажите отдельный PNG для результата. Приложение добавит сохранённый PNG в Media. Назначьте его на нужную поверхность. [Карты глубины](depth-image.md)
 - **Follow Link Start/Stop** в панели Ableton Link включает реакцию на новую команду Play/Pause другого участника. Play возобновляет показ с текущей позиции на границе четырёх долей. [Команды Link и приоритет часов](ableton-link.md)
 - Плагин **ApertureCue OSC** назначает действие на клавишу Stream Deck через локальный OSC. [Установка и настройка клавиш](stream-deck.md)
 

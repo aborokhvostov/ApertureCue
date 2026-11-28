@@ -1,0 +1,247 @@
+{
+  "sourceCommit": "4cdd3377c5352193d428745743204ebea35169e7",
+  "modes": [
+    {
+      "mode": "depth-image-test",
+      "exitCode": 0,
+      "elapsedSeconds": 2.624,
+      "startedAt": "2026-11-28T18:20:57+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "stream-deck-test",
+      "exitCode": 0,
+      "elapsedSeconds": 2.695,
+      "startedAt": "2026-11-28T18:20:59+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "ableton-link-test",
+      "exitCode": 0,
+      "elapsedSeconds": 21.933,
+      "startedAt": "2026-11-28T18:21:02+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "syphon-loopback-test",
+      "exitCode": 0,
+      "elapsedSeconds": 3.256,
+      "startedAt": "2026-11-28T18:21:24+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "external-video-test",
+      "exitCode": 0,
+      "elapsedSeconds": 2.254,
+      "startedAt": "2026-11-28T18:21:27+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "pjlink-test",
+      "exitCode": 0,
+      "elapsedSeconds": 1.07,
+      "startedAt": "2026-11-28T18:21:29+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "firmata-test",
+      "exitCode": 0,
+      "elapsedSeconds": 1.68,
+      "startedAt": "2026-11-28T18:21:30+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "midi-time-code-test",
+      "exitCode": 0,
+      "elapsedSeconds": 5.337,
+      "startedAt": "2026-11-28T18:21:32+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "gamepad-test",
+      "exitCode": 0,
+      "elapsedSeconds": 0.855,
+      "startedAt": "2026-11-28T18:21:37+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "light-engine-test",
+      "exitCode": 0,
+      "elapsedSeconds": 2.261,
+      "startedAt": "2026-11-28T18:21:38+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "dmx-sequence-test",
+      "exitCode": 0,
+      "elapsedSeconds": 0.13,
+      "startedAt": "2026-11-28T18:21:41+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "led-scan-test",
+      "exitCode": 0,
+      "elapsedSeconds": 0.859,
+      "startedAt": "2026-11-28T18:21:41+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "lighting-adapter-test",
+      "exitCode": 0,
+      "elapsedSeconds": 1.262,
+      "startedAt": "2026-11-28T18:21:42+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "control-mapping-test",
+      "exitCode": 0,
+      "elapsedSeconds": 2.643,
+      "startedAt": "2026-11-28T18:21:43+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "midi-control-test",
+      "exitCode": 0,
+      "elapsedSeconds": 2.087,
+      "startedAt": "2026-11-28T18:21:45+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "osc-query-test",
+      "exitCode": 0,
+      "elapsedSeconds": 1.945,
+      "startedAt": "2026-11-28T18:21:48+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "lighting-transport-test",
+      "exitCode": 0,
+      "elapsedSeconds": 1.943,
+      "startedAt": "2026-11-28T18:23:46+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f",
+      "initialAttemptExitCode": 1,
+      "passingRetryCount": 2
+    },
+    {
+      "mode": "conductor-test",
+      "exitCode": 0,
+      "elapsedSeconds": 7.551,
+      "startedAt": "2026-11-28T18:21:50+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "show-schedule-test",
+      "exitCode": 0,
+      "elapsedSeconds": 2.897,
+      "startedAt": "2026-11-28T18:21:58+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "show-control-test",
+      "exitCode": 0,
+      "elapsedSeconds": 4.849,
+      "startedAt": "2026-11-28T18:22:01+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "montage-test",
+      "exitCode": 0,
+      "elapsedSeconds": 4.691,
+      "startedAt": "2026-11-28T18:22:05+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "composition-test",
+      "exitCode": 0,
+      "elapsedSeconds": 0.343,
+      "startedAt": "2026-11-28T18:22:10+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "media-playback-test",
+      "exitCode": 0,
+      "elapsedSeconds": 2.687,
+      "startedAt": "2026-11-28T18:22:11+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "source-editor-test",
+      "exitCode": 0,
+      "elapsedSeconds": 4.055,
+      "startedAt": "2026-11-28T18:22:13+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "editor-test",
+      "exitCode": 0,
+      "elapsedSeconds": 204.886,
+      "startedAt": "2026-11-28T18:22:17+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "audio-test",
+      "exitCode": 0,
+      "elapsedSeconds": 1.858,
+      "startedAt": "2026-11-28T18:25:42+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "durability-test",
+      "exitCode": 0,
+      "elapsedSeconds": 0.186,
+      "startedAt": "2026-11-28T18:25:44+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "self-test",
+      "exitCode": 0,
+      "elapsedSeconds": 3.028,
+      "startedAt": "2026-11-28T18:25:44+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "live-editor-test",
+      "exitCode": 0,
+      "elapsedSeconds": 9.051,
+      "startedAt": "2026-11-28T18:25:47+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "live-composition-test",
+      "exitCode": 0,
+      "elapsedSeconds": 9.027,
+      "startedAt": "2026-11-28T18:25:56+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "protocol-loopback",
+      "exitCode": 0,
+      "elapsedSeconds": 1.032,
+      "startedAt": "2026-11-28T18:26:05+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "lighting-test",
+      "exitCode": 0,
+      "elapsedSeconds": 2.006,
+      "startedAt": "2026-11-28T18:26:06+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "media-soak-test",
+      "exitCode": 0,
+      "elapsedSeconds": 127.912,
+      "startedAt": "2026-11-28T18:26:08+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "syphon-output-test",
+      "exitCode": 0,
+      "elapsedSeconds": 126.714,
+      "startedAt": "2026-11-28T18:28:25+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    }
+  ],
+  "platform": "macOS 26.6.2 arm64",
+  "hardwareVerification": false
+}

@@ -1,0 +1,22 @@
+{
+  "checkCount": 8,
+  "checks": [
+    "selected bridge and independent loopback Link peer converged on tempo and phase",
+    "default phase-only connection ignores peer Start/Stop",
+    "selected native scene launched once near the next bar without changing show transport",
+    "timeline edit, seek and last peer departure cancel pending actions",
+    "recovery does not replay and closing the native panel disarms",
+    "opt-in joins without takeover, resumes in place at a Link boundary, and pauses in place",
+    "Pause cancels queued Start, OSC retains ownership, and local Play sends no Link transport feedback",
+    "local seek discards pending Play and remote transport never rewinds the completed timeline"
+  ],
+  "elapsedSeconds": 21.5541633333778,
+  "maximumPhaseErrorBeats": 2.9999999999752447e-06,
+  "nativeLaunchPhaseBeats": 0.022806,
+  "nativeTransportLaunchPhaseBeats": 0.036138,
+  "passed": true,
+  "phaseSampleCount": 24,
+  "schemaVersion": 1,
+  "scope": "Native selected cue, independently built read-only Link bridge, separate controllable upstream peer, private loopback multicast",
+  "timestampUTC": "2026-11-28T18:21:23Z"
+}

@@ -1,0 +1,15 @@
+{
+  "localDate": "2026-11-28",
+  "platform": "macOS 26.6.2 arm64 with Xcode macOS SDK 27.2",
+  "windowsDirectXTestHostAvailable": false,
+  "cameraMetadataEntries": 2,
+  "recognizedVendorCaptureOrDepthUSBSignatures": 0,
+  "matchingVendorSDKOrRuntimeReceipts": 0,
+  "deviceCaptureOpened": false,
+  "notes": [
+    "The local macOS public headers mark AVCaptureDepthDataOutput and AVCaptureDevice active/supported depth format properties unavailable for macOS.",
+    "Public AVDepthData and ImageIO APIs decoded original auxiliary maps in HEIF and JPEG.",
+    "No executable NDI SDK tests were run. The publisher's terms state that use acknowledges acceptance of the SDK license.",
+    "Stream Deck packaging and key events passed a local test host. The Elgato desktop app and physical device were outside the test setup."
+  ]
+}

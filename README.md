@@ -39,7 +39,7 @@ Alpha 21 adds [Syphon output](docs/syphon-output.md), embedded HEIF/JPEG depth
 image import, [Ableton Link transport following](docs/ableton-link.md) and a
 [separate Stream Deck plugin](docs/stream-deck.md) for local OSC.
 
-[Download the Apple Silicon development build (alpha 20)](https://github.com/aborokhvostov/ApertureCue/releases/tag/v0.1.0-alpha.20). The archive includes the original external-video and earlier demo projects. The app uses ad hoc signing without notarization. [Archive verification and checksum](docs/verification/distribution.md#alpha-20)
+[Download the Apple Silicon development build (alpha 21)](https://github.com/aborokhvostov/ApertureCue/releases/tag/v0.1.0-alpha.21). The archive includes the original external-video and earlier demo projects. The app uses ad hoc signing without notarization. [Archive verification and checksum](docs/verification/distribution.md#alpha-21)
 
 Alpha 20 passed 215 XCTest each on macOS and Linux. The optimized app passed 29 modes, with 10 repeated from the ZIP and a separate Syphon interoperability test. [GitHub Actions](https://github.com/aborokhvostov/ApertureCue/actions/runs/45968409998) · [Stage 7 evidence](docs/stage-7-completion.md)
 

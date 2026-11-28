@@ -1,6 +1,6 @@
 # Текущее состояние ApertureCue
 
-Обновлено: 27 ноября 2026 (Europe/Moscow), macOS first. Исследование начато 25 октября. Полное функциональное равенство MadMapper **не достигнуто**. Задача продолжается по [roadmap](roadmap.md); [матрица](feature-matrix.md) различает исследование, реализацию, автоматические, ручные и аппаратные проверки.
+Обновлено: 28 ноября 2026 (Europe/Moscow), macOS first. Исследование начато 25 октября. Полное функциональное равенство MadMapper **не достигнуто**. Задача продолжается по [roadmap](roadmap.md); [матрица](feature-matrix.md) различает исследование, реализацию, автоматические, ручные и аппаратные проверки.
 
 ## Окружение и референс
 
@@ -8,7 +8,7 @@
 - Текущий компилятор: Apple Swift 6.4.2 / Apple clang 21 из Xcode; прежние проверки выполнены Swift 6.3.3 / CLT; Нативная сборка использует установленные Apple SDK, без Qt/CMake/FFmpeg и без загрузки внешних зависимостей.
 - Установлен MadMapper **Demo 6.0.5**, bundle build `6.0.5.25122226043`. GUI доступен. В отдельном новом тестовом Video-проекте проверены пустой список поверхностей и создание группы. В Demo пункты Open/Save/Collect/Export отключены. Подробности O01–O04 в [research](research.md).
 - Публичные материалы исследованы для ветки MadMapper 6: 44 источника, 84 строки каталога. Это широкий первоначальный каталог, не доказанный исчерпывающий перечень всех меню и параметров конкретной patch-версии.
-- [Исходники](https://github.com/aborokhvostov/ApertureCue) и [prerelease alpha 20](https://github.com/aborokhvostov/ApertureCue/releases/tag/v0.1.0-alpha.20) опубликованы для `e63cbea2d03ae5e4797cac2cdbb55c063e69debc`. [Проверка ZIP](verification/distribution.md#alpha-20). Предыдущие alpha доступны в истории релизов.
+- [Исходники](https://github.com/aborokhvostov/ApertureCue) и [prerelease alpha 21](https://github.com/aborokhvostov/ApertureCue/releases/tag/v0.1.0-alpha.21) опубликованы для `4cdd3377c5352193d428745743204ebea35169e7`. [Проверка ZIP и отдельного плагина](verification/distribution.md#alpha-21). Предыдущие alpha доступны в истории релизов.
 - Внешние проекторы/свет/MIDI hardware не подтверждены. Camera adapter проверен по отказу, захват реального устройства не проверен. Локальный графический сеанс может использовать виртуальный дисплей.
 
 ## Реализованный работающий subset
@@ -19,7 +19,9 @@ AppKit editor и Metal compositor: PNG/AVFoundation video, quad/triangle/ellipse
 
 ## Текущий этап
 
-**Этап 7 · External media and hardware — проверенная часть для macOS опубликована в alpha 20.** Schema 17 сохраняет имя внешнего видеопотока. В сборке работают локальный видеовход и отдельный приёмник Syphon, PJLink, Firmata, MIDI Time Code и геймпад, а также запуск сцены по фазе опционального Ableton Link. Для полного закрытия этапа остаются Windows Spout, NDI, специализированный захват, глубинные источники, физические устройства и расширенная синхронизация. [Границы и результаты](stage-7-completion.md).
+**Этап 7 · alpha 21 опубликована.** Добавлены Syphon-выход выбранного маршрута, импорт карты глубины из HEIF/JPEG в PNG, удалённый Play/Pause Ableton Link и отдельный плагин Stream Deck для локального OSC. Прошли 34 нативных сценария, 8 повторных из ZIP и по 217 XCTest на macOS и Linux. [Отчёты alpha 21](verification/stage-7/alpha-21/) · [Границы приёмки](stage-7-completion.md#alpha-21)
+
+**Этап 7 · первая macOS-версия в alpha 20.** Schema 17 сохраняет имя внешнего видеопотока. В сборке работают локальный видеовход и отдельный приёмник Syphon, PJLink, Firmata, MIDI Time Code и геймпад, а также запуск сцены по фазе опционального Ableton Link. Для полного закрытия этапа остаются Windows Spout, NDI, специализированный захват, глубинные источники, физические устройства и расширенная синхронизация. [Границы и результаты](stage-7-completion.md).
 
 - На macOS и Linux прошли по 215 XCTest для опубликованного коммита. Оптимизированное приложение прошло 29 нативных режимов. Из ZIP повторены 10 режимов, отдельно проверен Syphon между приложениями. [CI](https://github.com/aborokhvostov/ApertureCue/actions/runs/45968409998) · [Отчёты](verification/stage-7/).
 - В диагностическом интерфейсе вручную проверены запуск входа, обнаружение потока, назначение поверхности и остановка. Приложение из ZIP вручную открыло новое демо с выключенным входом и панель Link. [Диагностический прогон](verification/stage-7/manual-diagnostic.json) · [Проверка ZIP](verification/stage-7/manual-release.json).

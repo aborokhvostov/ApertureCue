@@ -1,0 +1,82 @@
+{
+  "archive": "ApertureCue-macOS-arm64.zip",
+  "sizeBytes": 3454585,
+  "sha256": "629da99f581c8ad760900d2a644a939bcfad8aeffcb48f2144564ef51e63fceb",
+  "entryCount": 47,
+  "crcPassed": true,
+  "safeUniquePaths": true,
+  "signaturePassed": true,
+  "deploymentTarget": "macOS 13.0",
+  "optionalSDKDependencyFree": true,
+  "executableModePassed": true,
+  "appAndDemoMatch": true,
+  "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f",
+  "coreLibrarySHA256": "c90ad7768e48ee9a42af2be696d50c15567639edf974d8fde95fbede5c7674ee",
+  "streamDeckPlugin": {
+    "name": "org.aperturecue.osc.streamDeckPlugin",
+    "sizeBytes": 21397,
+    "sha256": "078ad7429a2854558980e01899569c151e16e42d256873e961f0b231667a1750",
+    "entries": 12
+  },
+  "sourceCommit": "4cdd3377c5352193d428745743204ebea35169e7",
+  "bundleVersion": 21,
+  "extractedChecks": [
+    {
+      "mode": "depth-image-test",
+      "exitCode": 0,
+      "elapsedSeconds": 16.36,
+      "startedAt": "2026-11-28T18:23:46+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "stream-deck-test",
+      "exitCode": 0,
+      "elapsedSeconds": 10.325,
+      "startedAt": "2026-11-28T18:24:03+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "ableton-link-test",
+      "exitCode": 0,
+      "elapsedSeconds": 23.162,
+      "startedAt": "2026-11-28T18:24:13+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "syphon-output-test",
+      "exitCode": 0,
+      "elapsedSeconds": 5.887,
+      "startedAt": "2026-11-28T18:24:36+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "external-video-test",
+      "exitCode": 0,
+      "elapsedSeconds": 2.783,
+      "startedAt": "2026-11-28T18:24:42+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "midi-time-code-test",
+      "exitCode": 0,
+      "elapsedSeconds": 6.253,
+      "startedAt": "2026-11-28T18:28:19+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f",
+      "initialAttemptExitCode": 1
+    },
+    {
+      "mode": "control-mapping-test",
+      "exitCode": 0,
+      "elapsedSeconds": 7.936,
+      "startedAt": "2026-11-28T18:24:52+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    },
+    {
+      "mode": "media-playback-test",
+      "exitCode": 0,
+      "elapsedSeconds": 10.211,
+      "startedAt": "2026-11-28T18:25:00+00:00",
+      "executableSHA256": "3bd3780f216576240db161f813798df30532b417408da3eb9d06ff9bca6b447f"
+    }
+  ]
+}
