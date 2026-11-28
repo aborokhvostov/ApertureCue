@@ -52,6 +52,11 @@ License 1.0. The helper builds from an operator-supplied SDK checkout. The
 application archive contains only ApertureCue binaries and original demos.
 [Ableton Link license](https://github.com/Ableton/link/blob/Link-4.1.1/LICENSE.md)
 
+The optional NDI® helper builds against operator-supplied headers and uses an
+explicit local NDI 6 runtime. The public distribution includes ApertureCue's
+helper source. NDI® is a registered trademark of Vizrt NDI AB.
+[NDI](https://ndi.video/) · [SDK licensing](https://docs.ndi.video/all/developing-with-ndi/sdk/licensing) · [Building and testing the helper](docs/ndi-input.md)
+
 ## Art-Net protocol credit and registration
 
 The official [Art-Net 4 specification, revision 1.4dp, 23 October 2025](https://art-net.org.uk/downloads/art-net.pdf) permits royalty-free protocol use, requires a user-guide credit and requires manufacturers implementing it to apply for an OEM code. The prescribed credit is reproduced in [the user guide](docs/user-guide.md#protocol-credits). ApertureCue's code was written independently; the protocol document and vendor SDK are not redistributed or relicensed as project source.

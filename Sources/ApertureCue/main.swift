@@ -14,6 +14,8 @@ if CommandLine.arguments.dropFirst().first == "--syphon-loopback-test" {
 if CommandLine.arguments.dropFirst().first == "--syphon-output-test" { exit(SyphonOutputSelfTest.run(arguments: CommandLine.arguments)) }
 if CommandLine.arguments.contains("--depth-image-test") { exit(DepthImageSelfTest.run()) }
 if CommandLine.arguments.contains("--external-video-test") { exit(ExternalVideoSelfTest.run()) }
+if CommandLine.arguments.dropFirst().first == "--external-video-layout-test" { exit(ExternalVideoSelfTest.runLayout()) }
+if CommandLine.arguments.dropFirst().first == "--ndi-loopback-test" { exit(ExternalVideoSelfTest.runNDI(arguments: CommandLine.arguments)) }
 if CommandLine.arguments.contains("--pjlink-test") { exit(PJLinkSelfTest.run()) }
 if CommandLine.arguments.contains("--firmata-test") { exit(FirmataSelfTest.run()) }
 if CommandLine.arguments.contains("--midi-time-code-fixture") { exit(MIDITimeCodeSelfTest.runFixture(arguments: CommandLine.arguments)) }
