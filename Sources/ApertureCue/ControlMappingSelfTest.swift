@@ -47,11 +47,12 @@ import MappingCore
         try expect(count == bytes.count, "Could not send an original loopback fixture")
     }
 
-    static func run() -> Int32 {
+    static func run(streamDeck: (node: URL, fixture: URL)? = nil) -> Int32 {
         let started = ProcessInfo.processInfo.systemUptime
         let fm = FileManager.default
         let folder = fm.temporaryDirectory.appendingPathComponent("ApertureCueControlFixture-" + UUID().uuidString)
-        let reportURL = URL(fileURLWithPath: fm.currentDirectoryPath).appendingPathComponent("artifacts/local/control-mapping/report.json")
+        let testName = streamDeck == nil ? "control-mapping" : "stream-deck"
+        let reportURL = URL(fileURLWithPath: fm.currentDirectoryPath).appendingPathComponent("artifacts/local/\(testName)/report.json")
         let application = NSApplication.shared
         application.setActivationPolicy(.prohibited)
         var checks: [String] = []
@@ -93,6 +94,19 @@ import MappingCore
                 try expect(pump(3) { network.stats.datagrams > before && !editor.controlMapping.pending.isEmpty },
                            "Production OSC listener did not enqueue the mapped control")
                 editor.flushControlMappings(at: ProcessInfo.processInfo.systemUptime)
+            }
+            if let streamDeck {
+                let child = Process()
+                child.executableURL = streamDeck.node
+                child.arguments = [streamDeck.fixture.path, String(port)]
+                try child.run()
+                defer { if child.isRunning { child.terminate() } }
+                try expect(pump(6) { !editor.controlMapping.pending.isEmpty }, "Stream Deck test key did not reach the production OSC listener")
+                editor.flushControlMappings(at: ProcessInfo.processInfo.systemUptime)
+                try expect(editor.showRuntime.isPlaying, "The configured key did not toggle editor playback")
+                try expect(pump(4) { !child.isRunning } && child.terminationStatus == 0, "The Stream Deck test host failed")
+                editor.stopShow()
+                checks.append("An independent test host pressed a plugin key through WebSocket and real UDP, toggling the editor show")
             }
             try deliver([OSCMessage(address: "/controller/left", arguments: [.float(0.25)]),
                          OSCMessage(address: "/controller/left", arguments: [.float(0.75)])])

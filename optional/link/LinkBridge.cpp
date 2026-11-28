@@ -19,14 +19,14 @@ int main(int argc, char** argv)
 {
 #if defined(APERTURECUE_LINK_TEST)
   const char* gate = std::getenv("APERTURECUE_LINK_DIAGNOSTIC");
-  if (argc != 2 || std::string_view{argv[1]} != "--test-loopback"
-      || !gate || std::string_view{gate} != "loopback-only")
+  if (!gate || std::string_view{gate} != "loopback-only") return 2;
+  constexpr std::string_view connection = "--test-loopback";
 #else
-  if (argc != 2 || std::string_view{argv[1]} != "--connect")
+  constexpr std::string_view connection = "--connect";
 #endif
-  {
-    return 2;
-  }
+  if ((argc != 2 && argc != 3) || std::string_view{argv[1]} != connection) return 2;
+  const bool followTransport = argc == 3 && std::string_view{argv[2]} == "--follow-start-stop";
+  if (argc == 3 && !followTransport) return 2;
 
   std::signal(SIGINT, stop);
   std::signal(SIGTERM, stop);
@@ -36,7 +36,7 @@ int main(int argc, char** argv)
   try
   {
     ableton::Link link{120};
-    link.enableStartStopSync(false);
+    link.enableStartStopSync(followTransport);
     link.enable(true);
     uint64_t sequence = 0;
     while (!stopping && std::cout.good())
@@ -47,7 +47,14 @@ int main(int argc, char** argv)
       std::cout << "{\"version\":1,\"sequence\":" << ++sequence
                 << ",\"hostMicros\":" << time.count() << ",\"peers\":" << link.numPeers()
                 << ",\"tempo\":" << state.tempo() << ",\"beat\":" << state.beatAtTime(time, quantum)
-                << ",\"phase\":" << state.phaseAtTime(time, quantum) << "}" << std::endl;
+                << ",\"phase\":" << state.phaseAtTime(time, quantum);
+      if (followTransport)
+      {
+        const auto changed = state.timeForIsPlaying().count();
+        std::cout << ",\"transport\":{\"isPlaying\":" << (state.isPlaying() ? "true" : "false")
+                  << ",\"hostMicros\":" << (changed > 0 ? changed : 0) << "}";
+      }
+      std::cout << "}" << std::endl;
       std::this_thread::sleep_until(deadline);
     }
     link.enable(false);

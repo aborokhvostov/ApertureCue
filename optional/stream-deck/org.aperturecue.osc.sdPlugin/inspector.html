@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ApertureCue OSC</title>
+<style>
+  :root { color-scheme: dark; font: 13px system-ui; }
+  body { margin: 12px; }
+  form, label { display: grid; gap: 5px; }
+  form { gap: 12px; }
+  input, button { font: inherit; padding: 6px; min-width: 0; }
+  button { justify-self: start; }
+  p { margin: 0; }
+</style>
+<form>
+  <label>OSC address<input name="address" required maxlength="256" placeholder="/aperturecue/play"></label>
+  <label>Local UDP port<input name="port" type="number" min="1" max="65535" required value="9000"></label>
+  <label>Integer value (optional)<input name="argument" type="number" min="-2147483648" max="2147483647" step="1"></label>
+  <button disabled>Save key settings</button>
+  <p role="status" aria-live="polite"></p>
+</form>
+<script src="inspector.js" defer></script>
+</html>

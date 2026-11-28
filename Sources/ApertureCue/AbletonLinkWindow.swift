@@ -12,13 +12,15 @@ import MappingCore
     private let queueStatus = label("")
     private let choose = ActionButton("Choose helper…") {}
     private let connect = ActionButton("Connect to Link on LAN") {}
+    private let followTransport = NSButton(checkboxWithTitle: "Follow Link Start/Stop", target: nil, action: nil)
+    private let transportStatus = label("")
     private let recall = ActionButton("Queue cue on next bar") {}
     private let cancel = ActionButton("Cancel queued cue") {}
     private var timer: Timer?
 
     init(editor: EditorController) {
         self.editor = editor
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 595, height: 225),
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 595, height: 262),
                               styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.title = "Ableton Link"
         window.isReleasedWhenClosed = false
@@ -29,6 +31,7 @@ import MappingCore
         let rows = stack([bridgeLabel,
                           stack([choose, connect], vertical: false),
                           status,
+                          stack([followTransport, transportStatus], vertical: false),
                           stack([label("Scene"), cuePicker], vertical: false),
                           stack([recall, cancel], vertical: false),
                           queueStatus])
@@ -67,6 +70,7 @@ import MappingCore
     func windowWillClose(_ notification: Notification) {
         timer?.invalidate()
         timer = nil
+        followTransport.state = .off
         if let session = editor?.abletonLinkSession, session.bridgeName != nil { session.disconnect() }
     }
 
@@ -92,6 +96,7 @@ import MappingCore
         bridgeLabel.stringValue = session.bridgeName.map { "Bridge · \($0)" } ?? helperURL?.lastPathComponent ?? "No Link helper selected"
         bridgeLabel.toolTip = helperURL?.path
         choose.isEnabled = !connected
+        followTransport.isEnabled = !connected
         connect.title = connected ? "Disconnect Link" : "Connect to Link on LAN"
         connect.isEnabled = connected || helperURL != nil
         cuePicker.isEnabled = !cues.isEmpty
@@ -100,6 +105,14 @@ import MappingCore
                 + String(format: "%.2f BPM · beat %.2f · phase %.2f / 4 beats", sample.tempo, sample.beat, sample.phase)
         } else {
             status.stringValue = connected ? "Waiting for Link bridge" : "Link off"
+        }
+        if session.followsTransport {
+            if editor.showControlSession.isClockArmed { transportStatus.stringValue = "Paused while OSC or MIDI owns the clock" }
+            else if session.pendingTransportStart { transportStatus.stringValue = "Waiting for next 4-beat boundary" }
+            else if session.observation?.transport != nil { transportStatus.stringValue = "Listening for remote Play and Pause" }
+            else { transportStatus.stringValue = "Waiting for transport samples" }
+        } else {
+            transportStatus.stringValue = ""
         }
         queueStatus.stringValue = session.message
         queueStatus.toolTip = session.message
@@ -121,7 +134,7 @@ import MappingCore
         guard let editor else { return }
         do {
             if editor.abletonLinkSession.bridgeName != nil { editor.abletonLinkSession.disconnect() }
-            else if let helperURL { try editor.abletonLinkSession.connect(helperURL) }
+            else if let helperURL { try editor.abletonLinkSession.connect(helperURL, followTransport: followTransport.state == .on) }
         } catch {
             editor.showError(error)
         }

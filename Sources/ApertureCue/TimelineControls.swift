@@ -22,16 +22,31 @@ extension EditorController {
             if stopped || abs(afterTime-beforeTime)>1e-9 { montageSerial &+= 1; media.seek(to:afterTime) }
         } catch { showConfigurationError=error.localizedDescription }
     }
-    func playShow(at hostTime:Double=ProcessInfo.processInfo.systemUptime) {
-        releaseExternalShowClock()
+    func playShow(at hostTime:Double=ProcessInfo.processInfo.systemUptime, followingLink: Bool = false) {
+        if followingLink {
+            guard !showControlSession.isClockArmed else { return }
+        } else {
+            cancelAbletonLinkTransport()
+            releaseExternalShowClock()
+        }
         configureShow(at:hostTime)
         guard showConfigurationError.isEmpty,!showRuntime.isPlaying else { return }
+        if followingLink {
+            let settings = showRuntime.settings
+            let limit = settings.loopEnabled ? settings.loopEnd : (settings.stopAtEnd ? settings.duration : ShowRuntime.maximumTime)
+            guard showRuntime.time < limit else { return }
+        }
         showRuntime.play(at:hostTime)
         montageSerial &+= 1; media.seek(to:showRuntime.time); media.play()
         updateRender(); timelineWindow?.updatePlayhead()
     }
-    func pauseShow(at hostTime:Double=ProcessInfo.processInfo.systemUptime) {
-        releaseExternalShowClock()
+    func pauseShow(at hostTime:Double=ProcessInfo.processInfo.systemUptime, followingLink: Bool = false) {
+        if followingLink {
+            guard !showControlSession.isClockArmed, showRuntime.isPlaying else { return }
+        } else {
+            cancelAbletonLinkTransport()
+            releaseExternalShowClock()
+        }
         advanceShow(at:hostTime)
         flushShowControlNotes()
         stopAutomationRecording(reason:"Paused",at:hostTime)
@@ -40,6 +55,7 @@ extension EditorController {
     }
     func stopShow(at hostTime:Double=ProcessInfo.processInfo.systemUptime) {
         cancelAbletonLinkCue()
+        cancelAbletonLinkTransport()
         releaseExternalShowClock()
         flushShowControlNotes()
         conductorRuntime.stopAll()
@@ -54,6 +70,7 @@ extension EditorController {
         feedback?.reset()
         guard seconds.isFinite else { return }
         cancelAbletonLinkCue()
+        cancelAbletonLinkTransport()
         releaseExternalShowClock()
         flushShowControlNotes()
         stopAutomationRecording(reason:"Seek",at:hostTime)

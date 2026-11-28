@@ -36,6 +36,7 @@ import MappingCore
         editor.montagePool.reset()
         editor.resetControlMappings()
         editor.externalVideo.stop()
+        editor.syphonOutput.stop()
         editor.projectorWindow?.reset()
         editor.closeFirmata()
         waitingForTermination = true
@@ -86,6 +87,8 @@ import MappingCore
         light.addItem(item("USB-DMX / SPI…", #selector(EditorController.showLightingAdapters), ""))
         let devices = NSMenu()
         devices.addItem(item("External video…", #selector(EditorController.showExternalVideo), ""))
+        devices.addItem(item("Syphon output…", #selector(EditorController.showSyphonOutput), ""))
+        devices.addItem(item("Import depth image…", #selector(EditorController.importDepthImage), ""))
         devices.addItem(item("PJLink projector…", #selector(EditorController.showProjectorControl), ""))
         devices.addItem(item("Arduino / Firmata…", #selector(EditorController.showFirmata), ""))
         for (title, submenu) in [("ApertureCue",app),("File",file),("Edit",edit),("Show",show),("Light",light),("Devices",devices)] {
@@ -157,6 +160,8 @@ import MappingCore
     var fixtureEditorWindow: FixtureEditorWindow?
     var externalVideo: ExternalVideoSession!
     var externalVideoWindow: ExternalVideoWindow?
+    let syphonOutput = SyphonOutputSession()
+    var syphonOutputWindow: SyphonOutputWindow?
     var projectorWindow: PJLinkWindowController?
     var firmataWindow: FirmataWindow?
     var feedback:FeedbackComposition?
@@ -460,6 +465,7 @@ import MappingCore
         window?.isDocumentEdited = dirty; refreshInspector(); timelineWindow?.refresh(); cueWindow?.refresh(); montageWindow?.refresh(); conductorWindow?.refresh(); showScheduleWindow?.refresh(); refreshShowControls(); refreshControlMappings()
         lighting?.fixtures = project.fixtures
         fixtureEditorWindow?.refresh()
+        syphonOutputWindow?.reflectSession()
     }
     func updateRender() {
         updateActiveMedia()
@@ -640,7 +646,7 @@ import MappingCore
     }
     @objc func newProject() {
         stopAutomationRecording(reason:"New project")
-        guard confirmDiscard() else { return }; resetShowControlSessions(); resetControlMappings(); externalVideo.stop(); projectorWindow?.reset(); closeFirmata(); resetAutomationRecording(); closeOutputs(); project = Project(name:"Untitled",surfaces:[Surface()],outputs:[OutputConfig()]); projectURL = nil; recoveryBaseline=nil; sourceWindow?.close();sourceWindow=nil;media.reset();workMessage=""
+        guard confirmDiscard() else { return }; resetShowControlSessions(); resetControlMappings(); externalVideo.stop(); syphonOutput.stop(); projectorWindow?.reset(); closeFirmata(); resetAutomationRecording(); closeOutputs(); project = Project(name:"Untitled",surfaces:[Surface()],outputs:[OutputConfig()]); projectURL = nil; recoveryBaseline=nil; sourceWindow?.close();sourceWindow=nil;media.reset();workMessage=""
         history.clear(); cueEngine.cancel(); cueTarget = nil; cueBefore = nil; selectedMediaID = nil; selectedGroupID = nil; editError = ""; overlay.maskMode = false; overlay.meshMode = false; overlay.pathMode = false;overlay.warpMode=false;overlay.drawMode=false; documentGeneration = UUID();feedback?.reset()
         lighting?.stopDocument(); selectedID = project.surfaces.first?.id; dirty = false; showRuntime.stop(); media.pause(); media.seek(to:0); montageWindow?.close(); montageWindow=nil; montagePool.reset(); montageSerial &+= 1; timelineWindow?.close(); timelineWindow=nil; cueWindow?.close(); cueWindow=nil; cueMessage=""; reconcile(); refresh()
     }
@@ -671,7 +677,7 @@ import MappingCore
                 }
             } else if recovery.state != .missing {recoveryMessage=recovery.diagnostic}
             guard baseline == (try ProjectStore.captureRecoveryBaseline(for:url)) else {throw ProjectError.invalid("saved project changed during opening; retry")}
-            resetShowControlSessions();resetControlMappings();externalVideo.stop();projectorWindow?.reset();closeFirmata();resetAutomationRecording();media.reset();sourceWindow?.close();sourceWindow=nil
+            resetShowControlSessions();resetControlMappings();externalVideo.stop();syphonOutput.stop();projectorWindow?.reset();closeFirmata();resetAutomationRecording();media.reset();sourceWindow?.close();sourceWindow=nil
             closeOutputs(); lighting?.stopDocument(); showRuntime.stop(); media.pause(); media.seek(to:0); montageWindow?.close(); montageWindow=nil; montagePool.reset(); montageSerial &+= 1; timelineWindow?.close(); timelineWindow=nil; cueWindow?.close(); cueWindow=nil; cueMessage=""; history.clear(); cueEngine.cancel(); cueTarget = nil; cueBefore = nil; selectedMediaID = nil; selectedGroupID = nil; editError = ""; overlay.maskMode = false; overlay.meshMode = false; overlay.pathMode = false;overlay.warpMode=false;overlay.drawMode=false; documentGeneration = UUID();feedback?.reset(); project = loaded; projectURL = url; recoveryBaseline=baseline; dirty = false; selectedID = loaded.surfaces.first?.id
             dirty=recovered;workMessage=recoveryMessage
             reconcile(); refresh()
@@ -848,6 +854,7 @@ import MappingCore
         for target in allCompositionRenderers {target.materialTime=showRuntime.time}
         advanceFeedback();updateFeedbackTextures()
         if !project.timeline.isEmpty || !project.montages.isEmpty || !project.materials.isEmpty || conductorRuntime.affectsRender { updateRender() }; montageWindow?.updatePlayhead()
+        syphonOutput.tick(editor: self, at: now)
         lighting?.blackout = blackout
         lighting?.updateIncoming(at: now)
         if lighting?.isSampling == true, now-lastLighting >= 1.0/30 {

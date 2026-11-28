@@ -218,4 +218,6 @@ runCase("PJLinkTests.testModernHandshakeBindsFreshNonceAndSequentialReplies", PJ
 runCase("PJLinkTests.testExplicitAuthModesAndNoDowngradeOrWriteBatch", PJLinkTests.self) { try $0.testExplicitAuthModesAndNoDowngradeOrWriteBatch() }
 runCase("AbletonLinkCueTests.testQueuesStrictNextBoundaryAndRecallsOneTime", AbletonLinkCueTests.self) { try $0.testQueuesStrictNextBoundaryAndRecallsOneTime() }
 runCase("AbletonLinkCueTests.testCancelsOnSignalLossDiscontinuityAndLateCrossing", AbletonLinkCueTests.self) { try $0.testCancelsOnSignalLossDiscontinuityAndLateCrossing() }
+runCase("AbletonLinkCueTests.testTransportFollowsOneQuantizedStartAndScheduledPause", AbletonLinkCueTests.self) { $0.testTransportFollowsOneQuantizedStartAndScheduledPause() }
+runCase("AbletonLinkCueTests.testTransportIgnoresExistingStateAndClearsPendingAcrossLoss", AbletonLinkCueTests.self) { $0.testTransportIgnoresExistingStateAndClearsPendingAcrossLoss() }
 exit(finishTests())

@@ -35,8 +35,8 @@ import MappingCore
             }
         }
 
-        func take() throws -> String {
-            guard received.wait(timeout: .now() + 1) == .success,
+        func take(timeout: Double = 1) throws -> String {
+            guard received.wait(timeout: .now() + timeout) == .success,
                   let line = lock.withLock({ lines.isEmpty ? nil : lines.removeFirst() }) else {
                 throw SystemFailure(message: "Link fixture peer did not reply")
             }
@@ -65,7 +65,7 @@ import MappingCore
             try AbletonLinkPipe.configure(output.fileHandleForReading)
             output.fileHandleForReading.readabilityHandler = { [reader] handle in reader.read(handle) }
             try process.run()
-            guard try reader.take() == "ready" else { throw SystemFailure(message: "Invalid Link fixture peer greeting") }
+            guard try reader.take(timeout: 3) == "ready" else { throw SystemFailure(message: "Invalid Link fixture peer greeting") }
         }
 
         deinit { stop() }
@@ -84,14 +84,15 @@ import MappingCore
             try input.fileHandleForWriting.write(contentsOf: Data((text + "\n").utf8))
         }
 
-        func sample(_ time: UInt64) throws -> (peers: Int, tempo: Double, phase: Double) {
+        func sample(_ time: UInt64) throws -> (peers: Int, tempo: Double, phase: Double, isPlaying: Bool) {
             try send("sample \(time)")
             let values = try reader.take().split(separator: " ")
-            guard values.count == 5, UInt64(values[1]) == time, let peers = Int(values[0]),
-                  let tempo = Double(values[2]), let phase = Double(values[4]), (0..<4).contains(phase) else {
+            guard values.count == 6, time == 0 || UInt64(values[1]) == time, let peers = Int(values[0]),
+                  let tempo = Double(values[2]), let phase = Double(values[4]), (0..<4).contains(phase),
+                  values[5] == "0" || values[5] == "1" else {
                 throw SystemFailure(message: "Invalid common-time Link sample")
             }
-            return (peers, tempo, phase)
+            return (peers, tempo, phase, values[5] == "1")
         }
     }
 
@@ -106,6 +107,7 @@ import MappingCore
         var checks: [String] = []
         var phaseErrors: [Double] = []
         var launchPhase: Double?
+        var transportLaunchPhase: Double?
         var failure: String?
         func pass(_ issue: String) { checks.append(issue); print("PASS Ableton Link: " + issue) }
         do {
@@ -123,6 +125,7 @@ import MappingCore
             let session = editor.abletonLinkSession
             defer {
                 session.reset()
+                editor.releaseExternalShowClock()
                 editor.closeOutputs()
                 editor.media.reset()
                 editor.dirty = false
@@ -165,6 +168,13 @@ import MappingCore
             try expect((phaseErrors.max() ?? .infinity) < 0.025, "Independent Link peers did not agree on phase")
             pass("selected bridge and independent loopback Link peer converged on tempo and phase")
 
+            try peer.send("play")
+            try expect(pump(2, editor) { (try? peer.sample(0).isPlaying) == true }, "Fixture did not enter Play")
+            try expect(!pump(2.2, editor) { editor.showRuntime.isPlaying || session.observation?.transport != nil },
+                       "Default connection followed remote transport without opt-in")
+            try peer.send("pause")
+            pass("default phase-only connection ignores peer Start/Stop")
+
             try expect(pump(3, editor) { (session.observation?.phase ?? 4) < 3.0 }, "No sufficiently distant 4-beat boundary")
             try session.queueCue(cue, document: editor.documentGeneration, project: editor.project)
             try expect(editor.project.surfaces == [base] && session.pendingCue == cue.id, "Scene ran before its Link boundary")
@@ -199,6 +209,73 @@ import MappingCore
             panel.window?.close()
             try expect(session.pendingCue == nil && session.bridgeName == nil, "Closing the Link panel retained a helper or cue")
             pass("recovery does not replay and closing the native panel disarms")
+
+            try expect(pump(7, editor) { (try? replacement.sample(0).peers) == 0 }, "Previous bridge did not leave Link")
+            try replacement.send("play")
+            try expect(pump(2, editor) { (try? replacement.sample(0).isPlaying) == true }, "Fixture did not prepare existing Play")
+            try session.connect(helper, fixture: true, followTransport: true)
+            try expect(pump(6, editor) { session.observation?.peers == 1 && session.observation?.transport != nil },
+                       "Opt-in bridge did not provide Start/Stop samples")
+            try expect(!pump(2.2, editor) { editor.showRuntime.isPlaying || session.pendingTransportStart },
+                       "Joining an already playing peer adopted old transport")
+            try replacement.send("pause")
+            try expect(pump(2, editor) { session.observation?.transport?.isPlaying == false }, "Fixture did not return to Pause")
+
+            editor.seekShow(to: 0.625)
+            try expect(pump(3, editor) { (session.observation?.phase ?? 4) < 2.2 }, "Could not prepare a remote start before a boundary")
+            try replacement.send("play")
+            try expect(pump(1, editor) { session.pendingTransportStart }, "Peer Play did not wait for the next four-beat boundary")
+            try expect(!editor.showRuntime.isPlaying, "Remote Play occurred before the boundary")
+            try expect(pump(4, editor) { editor.showRuntime.isPlaying }, "Peer Play did not resume the show")
+            transportLaunchPhase = session.observation?.phase
+            try expect((transportLaunchPhase ?? .infinity) < 0.32 && editor.showRuntime.time == 0.625,
+                       "Remote Play jumped time or missed the boundary")
+            try replacement.send("pause")
+            try expect(pump(2, editor) { !editor.showRuntime.isPlaying }, "Peer Pause did not pause the show")
+            try expect(editor.showRuntime.time >= 0.625 && editor.showRuntime.time < 2,
+                       "Remote Pause did not hold the current position")
+            pass("opt-in joins without takeover, resumes in place at a Link boundary, and pauses in place")
+
+            try expect(pump(3, editor) { (session.observation?.phase ?? 4) < 2.2 }, "Could not prepare a cancellable remote start")
+            try replacement.send("play")
+            try expect(pump(1, editor) { session.pendingTransportStart }, "No pending remote Play to cancel")
+            try replacement.send("pause")
+            try expect(pump(1, editor) { !session.pendingTransportStart && session.observation?.transport?.isPlaying == false },
+                       "Peer Pause did not cancel queued Play")
+            try expect(!pump(2.2, editor) { editor.showRuntime.isPlaying }, "Cancelled Start replayed after its boundary")
+
+            try editor.armExternalShowClock(source: "link-test", port: 0)
+            try replacement.send("play")
+            try expect(pump(2, editor) { session.observation?.transport?.isPlaying == true }, "Peer Play was missing during clock precedence check")
+            try expect(!pump(2.2, editor) { editor.showRuntime.isPlaying || session.pendingTransportStart || !editor.showControlSession.isClockArmed },
+                       "Link commandeered the armed OSC clock")
+            editor.releaseExternalShowClock()
+            try expect(!pump(2.2, editor) { editor.showRuntime.isPlaying || session.pendingTransportStart },
+                       "Stored Link command replayed when OSC released ownership")
+
+            try replacement.send("pause")
+            try expect(pump(2, editor) { session.observation?.transport?.isPlaying == false }, "Peer did not pause after clock release")
+            editor.playShow()
+            try expect(editor.showRuntime.isPlaying, "Local Play failed during Link session")
+            try expect(!pump(0.5, editor) { (try? replacement.sample(0).isPlaying) == true },
+                       "Local Play sent transport feedback to the peer")
+            editor.pauseShow()
+            pass("Pause cancels queued Start, OSC retains ownership, and local Play sends no Link transport feedback")
+
+            try expect(pump(3, editor) { (session.observation?.phase ?? 4) < 2.2 }, "Could not prepare a remote start before local seek")
+            try replacement.send("play")
+            try expect(pump(1, editor) { session.pendingTransportStart }, "No pending remote Play before local seek")
+            let end = editor.showRuntime.settings.duration
+            editor.seekShow(to: end)
+            try expect(!pump(2.2, editor) { editor.showRuntime.isPlaying || session.pendingTransportStart },
+                       "Local seek retained the queued remote start")
+            try replacement.send("pause")
+            try expect(pump(2, editor) { session.observation?.transport?.isPlaying == false }, "Fixture did not prepare another remote start")
+            try replacement.send("play")
+            try expect(pump(2, editor) { session.pendingTransportStart }, "Remote Play did not reach the completed timeline")
+            try expect(pump(4, editor) { !session.pendingTransportStart }, "Start at timeline end did not resolve")
+            try expect(!editor.showRuntime.isPlaying && editor.showRuntime.time == end, "Remote Play rewound the completed timeline")
+            pass("local seek discards pending Play and remote transport never rewinds the completed timeline")
         } catch {
             failure = error.localizedDescription
             fputs("FAIL Ableton Link: \(error.localizedDescription)\n", stderr)
@@ -211,6 +288,7 @@ import MappingCore
         ]
         if let maximum = phaseErrors.max() { report["maximumPhaseErrorBeats"] = maximum }
         if let launchPhase { report["nativeLaunchPhaseBeats"] = launchPhase }
+        if let transportLaunchPhase { report["nativeTransportLaunchPhaseBeats"] = transportLaunchPhase }
         if let failure { report["failure"] = failure }
         let directory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
             .appendingPathComponent("artifacts/local/ableton-link", isDirectory: true)

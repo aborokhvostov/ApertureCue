@@ -1,0 +1,26 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "UUID": "org.aperturecue.osc",
+  "Name": "ApertureCue OSC",
+  "Version": "0.1.0.0",
+  "Author": "ApertureCue contributors",
+  "Description": "Send a button action to ApertureCue over local OSC.",
+  "CodePath": "plugin.mjs",
+  "PropertyInspectorPath": "inspector.html",
+  "Icon": "images/plugin",
+  "Category": "ApertureCue OSC",
+  "CategoryIcon": "images/action",
+  "SDKVersion": 2,
+  "OS": [{"Platform": "mac", "MinimumVersion": "13"}],
+  "Software": {"MinimumVersion": "7.1"},
+  "Nodejs": {"Version": "24"},
+  "Actions": [
+    {
+      "UUID": "org.aperturecue.osc.send",
+      "Name": "Send OSC to ApertureCue",
+      "Icon": "images/action",
+      "Controllers": ["Keypad"],
+      "States": [{"Image": "images/key", "TitleAlignment": "bottom"}]
+    }
+  ]
+}

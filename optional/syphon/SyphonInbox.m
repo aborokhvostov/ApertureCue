@@ -8,6 +8,7 @@
 #import <Syphon/SyphonOpenGLServer.h>
 #import <Syphon/SyphonServerDirectory.h>
 #import <libkern/OSByteOrder.h>
+#import <fcntl.h>
 #import <signal.h>
 #import <sys/stat.h>
 #import <unistd.h>
@@ -138,17 +139,118 @@ static int receive(NSString *path, NSString *feed, NSString *name, NSString *app
     return 0;
 }
 
-/// An original 96×64 pattern for independent-process interoperability checks.
-static int originalFixture(NSString *name) {
+static const NSUInteger outputHeaderBytes = 40;
+static const NSUInteger outputByteLimit = 40 + 1280 * 720 * 4;
+
+// Read one complete atomic record, with a same-user file and a fixed byte budget.
+static NSData *readOutput(NSURL *url, ino_t *lastInode, struct timespec *lastModified) {
+    int fd = open(url.fileSystemRepresentation, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0) return nil;
+    @try {
+        struct stat before;
+        if (fstat(fd, &before) != 0 || !S_ISREG(before.st_mode) || before.st_uid != getuid() ||
+            before.st_size <= (off_t)outputHeaderBytes || before.st_size > (off_t)outputByteLimit) return nil;
+        if (before.st_ino == *lastInode && before.st_mtimespec.tv_sec == lastModified->tv_sec &&
+            before.st_mtimespec.tv_nsec == lastModified->tv_nsec) return nil;
+        const NSTimeInterval age = NSDate.date.timeIntervalSince1970 - (NSTimeInterval)before.st_mtimespec.tv_sec -
+            (NSTimeInterval)before.st_mtimespec.tv_nsec / 1e9;
+        if (age < -0.25 || age > 1.0) return nil;
+        NSMutableData *record = [NSMutableData dataWithLength:(NSUInteger)before.st_size];
+        uint8_t *buffer = record.mutableBytes;
+        size_t offset = 0;
+        while (offset < record.length) {
+            ssize_t received = read(fd, buffer + offset, record.length - offset);
+            if (received < 0 && errno == EINTR) continue;
+            if (received <= 0) return nil;
+            offset += (size_t)received;
+        }
+        struct stat after;
+        if (fstat(fd, &after) != 0 || after.st_size != before.st_size ||
+            after.st_mtimespec.tv_sec != before.st_mtimespec.tv_sec ||
+            after.st_mtimespec.tv_nsec != before.st_mtimespec.tv_nsec) return nil;
+        *lastInode = before.st_ino;
+        *lastModified = before.st_mtimespec;
+        return record;
+    } @finally { close(fd); }
+}
+
+static CGLContextObj makeContext(void) {
     const CGLPixelFormatAttribute attributes[] = { kCGLPFAColorSize, 24, kCGLPFAAlphaSize, 8, 0 };
     CGLPixelFormatObj format = NULL;
     GLint count = 0;
-    if (CGLChoosePixelFormat(attributes, &format, &count) != kCGLNoError || !format) return 2;
+    if (CGLChoosePixelFormat(attributes, &format, &count) != kCGLNoError || !format) return NULL;
     CGLContextObj context = NULL;
     CGLError created = CGLCreateContext(format, NULL, &context);
     CGLDestroyPixelFormat(format);
-    if (created != kCGLNoError || !context) return 2;
+    if (created != kCGLNoError || !context) return NULL;
     CGLSetCurrentContext(context);
+    return context;
+}
+
+static int sendOutput(NSString *path, NSString *name) {
+    NSURL *root = inbox(path);
+    if (!root || name.length == 0 || name.length > 80) return 2;
+    CGLContextObj context = makeContext();
+    if (!context) { fputs("OpenGL context unavailable.\n", stderr); return 2; }
+    SyphonOpenGLServer *server = [[SyphonOpenGLServer alloc] initWithName:name context:context options:nil];
+    if (!server) { CGLSetCurrentContext(NULL); CGLDestroyContext(context); return 2; }
+    NSURL *target = [root URLByAppendingPathComponent:@"output.acframe"];
+    GLuint texture = 0;
+    glGenTextures(1, &texture);
+    NSUInteger previousWidth = 0, previousHeight = 0;
+    ino_t lastInode = 0;
+    struct timespec lastModified = {0};
+    uint64_t lastSequence = 0;
+    uint8_t producer[16] = {0};
+    NSTimeInterval lastFrameTime = NSProcessInfo.processInfo.systemUptime;
+    int result = 0;
+    while (!shouldStop && [NSFileManager.defaultManager fileExistsAtPath:root.path]) {
+        @autoreleasepool {
+            NSData *record = readOutput(target, &lastInode, &lastModified);
+            const uint8_t *bytes = record.bytes;
+            if (record && memcmp(bytes, "ACFRAME1", 8) == 0) {
+                uint64_t sequence = OSReadBigInt64(bytes, 24);
+                NSUInteger width = OSReadBigInt32(bytes, 32), height = OSReadBigInt32(bytes, 36);
+                if (sequence > lastSequence && width > 0 && height > 0 && width <= 1280 && height <= 720 &&
+                    record.length == outputHeaderBytes + width * height * 4 &&
+                    (lastSequence == 0 || memcmp(producer, bytes + 8, sizeof(producer)) == 0)) {
+                    memcpy(producer, bytes + 8, sizeof(producer));
+                    glBindTexture(GL_TEXTURE_RECTANGLE_ARB, texture);
+                    if (width != previousWidth || height != previousHeight) {
+                        glTexImage2D(GL_TEXTURE_RECTANGLE_ARB, 0, GL_RGBA8, (GLsizei)width, (GLsizei)height, 0,
+                                     GL_BGRA, GL_UNSIGNED_BYTE, bytes + outputHeaderBytes);
+                        previousWidth = width; previousHeight = height;
+                    } else {
+                        glTexSubImage2D(GL_TEXTURE_RECTANGLE_ARB, 0, 0, 0, (GLsizei)width, (GLsizei)height,
+                                        GL_BGRA, GL_UNSIGNED_BYTE, bytes + outputHeaderBytes);
+                    }
+                    if (glGetError() != GL_NO_ERROR) { result = 2; break; }
+                    [server publishFrameTexture:texture textureTarget:GL_TEXTURE_RECTANGLE_ARB
+                                   imageRegion:NSMakeRect(0, 0, width, height)
+                              textureDimensions:NSMakeSize(width, height) flipped:NO];
+                    lastSequence = sequence;
+                    lastFrameTime = NSProcessInfo.processInfo.systemUptime;
+                }
+            }
+            if (NSProcessInfo.processInfo.systemUptime - lastFrameTime > 3.0) {
+                fputs("Syphon output stopped after loss of fresh compositor frames.\n", stderr);
+                result = 2;
+                break;
+            }
+            step(1.0 / 30.0);
+        }
+    }
+    [server stop];
+    glDeleteTextures(1, &texture);
+    CGLSetCurrentContext(NULL);
+    CGLDestroyContext(context);
+    return result;
+}
+
+/// An original 96×64 pattern for independent-process interoperability checks.
+static int originalFixture(NSString *name) {
+    CGLContextObj context = makeContext();
+    if (!context) return 2;
     SyphonOpenGLServer *server = [[SyphonOpenGLServer alloc] initWithName:name context:context options:nil];
     if (!server) { CGLSetCurrentContext(NULL); CGLDestroyContext(context); return 2; }
     const int width = 96, height = 64;
@@ -186,7 +288,10 @@ int main(int argc, const char **argv) {
             return receive([NSString stringWithUTF8String:argv[2]], [NSString stringWithUTF8String:argv[3]],
                            [NSString stringWithUTF8String:argv[4]], argc == 6 ? [NSString stringWithUTF8String:argv[5]] : nil);
         }
-        fputs("Usage: aperturecue-syphon list | receive INBOX FEED SERVER [APPLICATION] | original-fixture SERVER\n", stderr);
+        if (argc == 4 && strcmp(argv[1], "send") == 0) {
+            return sendOutput([NSString stringWithUTF8String:argv[2]], [NSString stringWithUTF8String:argv[3]]);
+        }
+        fputs("Usage: aperturecue-syphon list | receive INBOX FEED SERVER [APPLICATION] | send OUTBOX SERVER | original-fixture SERVER\n", stderr);
         return 2;
     }
 }

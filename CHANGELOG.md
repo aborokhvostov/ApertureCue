@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.0-alpha.21 — External output, depth images and show controls, 2026-11-28
+
+- Publish a selected logical output over Syphon using the independently built helper.
+- Import the embedded depth or disparity layer of a HEIF or JPEG as a grayscale PNG media source.
+- Follow remote Ableton Link Play and Pause after explicit opt-in while keeping OSC and MIDI Time Code clock priority.
+- Add an optional Stream Deck keypad plugin for local ApertureCue OSC actions.
+
 ## 0.1.0-alpha.20 — External media and hardware, 2026-11-27
 
 - Add a bounded local external-video inbox and a separately built Syphon receive helper. Schema 17 stores the feed name and leaves the inbox stopped when opening a project.

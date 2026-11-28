@@ -13,6 +13,7 @@ int main()
     return 2;
   }
   ableton::Link link{120};
+  link.enableStartStopSync(true);
   link.enable(true);
   std::cout << std::setprecision(15);
   std::cout << "ready" << std::endl;
@@ -31,6 +32,12 @@ int main()
       state.setTempo(tempo, link.clock().micros());
       link.commitAppSessionState(state);
     }
+    else if (command == "play" || command == "pause")
+    {
+      auto state = link.captureAppSessionState();
+      state.setIsPlaying(command == "play", link.clock().micros());
+      link.commitAppSessionState(state);
+    }
     else if (command == "sample")
     {
       int64_t time = 0;
@@ -38,7 +45,7 @@ int main()
       const auto now = time > 0 ? std::chrono::microseconds{time} : link.clock().micros();
       const auto state = link.captureAppSessionState();
       std::cout << link.numPeers() << ' ' << now.count() << ' ' << state.tempo() << ' '
-                << state.beatAtTime(now, 4) << ' ' << state.phaseAtTime(now, 4) << std::endl;
+                << state.beatAtTime(now, 4) << ' ' << state.phaseAtTime(now, 4) << ' ' << state.isPlaying() << std::endl;
     }
     else
     {

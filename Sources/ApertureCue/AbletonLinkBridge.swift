@@ -82,7 +82,7 @@ private final class AbletonLinkReader: @unchecked Sendable {
     private let reader = AbletonLinkReader()
     let name: String
 
-    init(executable: URL, testFixture: Bool) throws {
+    init(executable: URL, testFixture: Bool, followTransport: Bool) throws {
         guard executable.isFileURL, executable.lastPathComponent == "aperturecue-link",
               FileManager.default.isExecutableFile(atPath: executable.path),
               try executable.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
@@ -90,7 +90,9 @@ private final class AbletonLinkReader: @unchecked Sendable {
         }
         name = executable.lastPathComponent
         process.executableURL = executable
-        process.arguments = [testFixture ? "--test-loopback" : "--connect"]
+        var arguments = [testFixture ? "--test-loopback" : "--connect"]
+        if followTransport { arguments.append("--follow-start-stop") }
+        process.arguments = arguments
         if testFixture {
             var environment = ProcessInfo.processInfo.environment
             environment["APERTURECUE_LINK_DIAGNOSTIC"] = "loopback-only"

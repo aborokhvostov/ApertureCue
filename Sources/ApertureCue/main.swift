@@ -11,6 +11,8 @@ if CommandLine.arguments.dropFirst().first == "--syphon-loopback-test" {
     guard CommandLine.arguments.count == 3 else { fputs("Provide a built optional Syphon helper path\n", stderr); exit(2) }
     exit(ExternalVideoSelfTest.run(syphonHelper: URL(fileURLWithPath: CommandLine.arguments[2]).standardizedFileURL))
 }
+if CommandLine.arguments.dropFirst().first == "--syphon-output-test" { exit(SyphonOutputSelfTest.run(arguments: CommandLine.arguments)) }
+if CommandLine.arguments.contains("--depth-image-test") { exit(DepthImageSelfTest.run()) }
 if CommandLine.arguments.contains("--external-video-test") { exit(ExternalVideoSelfTest.run()) }
 if CommandLine.arguments.contains("--pjlink-test") { exit(PJLinkSelfTest.run()) }
 if CommandLine.arguments.contains("--firmata-test") { exit(FirmataSelfTest.run()) }
@@ -18,6 +20,11 @@ if CommandLine.arguments.contains("--midi-time-code-fixture") { exit(MIDITimeCod
 if CommandLine.arguments.contains("--midi-time-code-test") { exit(MIDITimeCodeSelfTest.run()) }
 if CommandLine.arguments.contains("--gamepad-test") { exit(GamepadSelfTest.run()) }
 if CommandLine.arguments.contains("--ableton-link-test") { exit(AbletonLinkSelfTest.run(arguments: CommandLine.arguments)) }
+if CommandLine.arguments.dropFirst().first == "--stream-deck-test" {
+    guard CommandLine.arguments.count == 4 else { fputs("Usage: --stream-deck-test NODE FIXTURE\n", stderr); exit(2) }
+    exit(ControlMappingSelfTest.run(streamDeck: (
+        URL(fileURLWithPath: CommandLine.arguments[2]), URL(fileURLWithPath: CommandLine.arguments[3]))))
+}
 if CommandLine.arguments.contains("--control-mapping-test") {exit(ControlMappingSelfTest.run())}
 if CommandLine.arguments.contains("--midi-control-test") {exit(MIDIControlAdapterSelfTest.run())}
 if CommandLine.arguments.contains("--osc-query-client-test") {exit(OSCQuerySelfTest.runClient(arguments:CommandLine.arguments))}
