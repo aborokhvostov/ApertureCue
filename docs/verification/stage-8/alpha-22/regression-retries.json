@@ -1,0 +1,36 @@
+{
+  "depth-image-test": {
+    "initialRun": {
+      "mode": "depth-image-test",
+      "exitCode": 1,
+      "elapsedSeconds": 13.151,
+      "startedAt": "2026-11-29T18:21:13+00:00",
+      "executableSHA256": "bb21253fd11c3a33af4d6f3ecb3d9e8644338afb08be084094ed1cfd40a54c59"
+    },
+    "initialFailure": "The derived PNG never loaded as a production texture",
+    "isolatedRetry": {
+      "mode": "depth-image-test",
+      "exitCode": 0,
+      "elapsedSeconds": 6.698,
+      "startedAt": "2026-11-29T18:24:13+00:00",
+      "executableSHA256": "bb21253fd11c3a33af4d6f3ecb3d9e8644338afb08be084094ed1cfd40a54c59"
+    }
+  },
+  "editor-test": {
+    "initialRun": {
+      "mode": "editor-test",
+      "exitCode": 1,
+      "elapsedSeconds": 151.018,
+      "startedAt": "2026-11-29T18:21:40+00:00",
+      "executableSHA256": "bb21253fd11c3a33af4d6f3ecb3d9e8644338afb08be084094ed1cfd40a54c59"
+    },
+    "initialFailure": "Decoded movie did not continue after selective GO",
+    "isolatedRetry": {
+      "mode": "editor-test",
+      "exitCode": 0,
+      "elapsedSeconds": 102.15,
+      "startedAt": "2026-11-29T18:26:24+00:00",
+      "executableSHA256": "bb21253fd11c3a33af4d6f3ecb3d9e8644338afb08be084094ed1cfd40a54c59"
+    }
+  }
+}

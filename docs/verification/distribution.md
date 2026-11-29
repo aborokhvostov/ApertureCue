@@ -339,3 +339,11 @@ CRC, paths, app signature, executable mode and byte identity matched the fresh e
 Eight modes passed from the extracted app. The public tag and all three asset identities matched.
 
 [Native archive evidence](stage-7/alpha-21/distribution.json) · [Public release metadata](stage-7/alpha-21/release.json)
+
+## Alpha 22
+
+Alpha 22 was published on 29 November 2026 Europe/Moscow from `75233324f758180a29da9719494bc8332284efca`. Each macOS and Linux CI job passed 222 XCTest. The macOS job also built the SwiftPM release, signed the native bundle, and uploaded a development archive. [Release](https://github.com/aborokhvostov/ApertureCue/releases/tag/v0.1.0-alpha.22) · [CI](stage-8/alpha-22/ci.json)
+
+The 50-entry macOS 13+ Apple Silicon ZIP is 3,500,215 bytes. Its SHA-256 is `c13ba8fa20d3c58fd1a0492facc66a81c653974b0a13c21401d889dec5115000`. The archive passed CRC, path and ad hoc signature checks. App files, original demos and calibration files matched the local bundle and source bytes. GitHub confirmed the source tag and the sizes and digests of the ZIP and checksum manifest. [Archive evidence](stage-8/alpha-22/archive.json) · [Publication evidence](stage-8/alpha-22/release.json)
+
+Calibration, composition and depth-image tests passed from a fresh extraction. An interactive run verified both file pickers, error preview, import of six editable patches and Undo. [Native checks](stage-8/alpha-22/native.json) · [Interactive check](stage-8/alpha-22/manual.json)

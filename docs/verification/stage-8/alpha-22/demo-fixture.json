@@ -1,0 +1,11 @@
+{
+  "fixture": "Examples/Calibration",
+  "hardwareVerification": false,
+  "imageHeight": 720,
+  "imageWidth": 1280,
+  "landmarkCount": 10,
+  "maximumErrorPixels": 1.9065862296939058e-13,
+  "passed": true,
+  "patchCount": 6,
+  "rmsPixels": 1.3541386180772403e-13
+}

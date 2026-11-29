@@ -1,6 +1,6 @@
 # Руководство пользователя ApertureCue 0.1
 
-Это ранняя настольная сборка для macOS 13+. Руководство описывает alpha 21 и формат проекта schema 17. [Скачать alpha 21](https://github.com/aborokhvostov/ApertureCue/releases/tag/v0.1.0-alpha.21) · [Список сборок](https://github.com/aborokhvostov/ApertureCue/releases) · [Состояние проекта](status.md).
+Это ранняя настольная сборка для macOS 13+. Руководство описывает alpha 22 и формат проекта schema 17. [Скачать alpha 22](https://github.com/aborokhvostov/ApertureCue/releases/tag/v0.1.0-alpha.22) · [Список сборок](https://github.com/aborokhvostov/ApertureCue/releases) · [Состояние проекта](status.md).
 
 ## Запуск и демонстрационный проект
 

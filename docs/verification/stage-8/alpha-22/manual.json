@@ -1,0 +1,17 @@
+{
+  "sourceCommit": "75233324f758180a29da9719494bc8332284efca",
+  "build": "ApertureCue-macOS-arm64.zip, freshly extracted",
+  "executableSHA256": "bb21253fd11c3a33af4d6f3ecb3d9e8644338afb08be084094ed1cfd40a54c59",
+  "dateLocal": "2026-11-29 Europe/Moscow",
+  "fixture": "Original built-in demo with copies of Examples/Calibration/Triangles.obj and Landmarks.json",
+  "steps": [
+    "Opened File → Import calibrated OBJ… and accepted the model in the system OBJ picker",
+    "Selected Landmarks.json in the list and clicked Fit camera",
+    "Saw Camera fit ready: 10 landmarks, 0.00 px RMS, 0.00 px maximum, and 6 editable output patches",
+    "Accepted Import patches and saw six named OBJ surfaces, with two demo surfaces increasing to eight",
+    "Pressed Command-Z and verified the editor returned to two surfaces",
+    "Quit the isolated demo and discarded the unsaved test edit"
+  ],
+  "passed": true,
+  "hardwareVerification": false
+}

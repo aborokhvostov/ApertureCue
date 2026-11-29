@@ -1,0 +1,86 @@
+{
+  "sourceCommit": "75233324f758180a29da9719494bc8332284efca",
+  "platform": "macOS 26.6.2 arm64, Apple M2",
+  "standaloneCore": {
+    "methods": 222,
+    "failedAssertions": 0,
+    "xctest": false
+  },
+  "hardwareVerification": false,
+  "production": [
+    {
+      "mode": "camera-calibration-test",
+      "exitCode": 0,
+      "elapsedSeconds": 6.345,
+      "startedAt": "2026-11-29T18:21:04+00:00",
+      "executableSHA256": "bb21253fd11c3a33af4d6f3ecb3d9e8644338afb08be084094ed1cfd40a54c59",
+      "checkCount": 5
+    },
+    {
+      "mode": "composition-test",
+      "exitCode": 0,
+      "elapsedSeconds": 2.945,
+      "startedAt": "2026-11-29T18:21:10+00:00",
+      "executableSHA256": "bb21253fd11c3a33af4d6f3ecb3d9e8644338afb08be084094ed1cfd40a54c59",
+      "checkCount": 25
+    },
+    {
+      "mode": "depth-image-test",
+      "exitCode": 0,
+      "elapsedSeconds": 6.698,
+      "startedAt": "2026-11-29T18:24:13+00:00",
+      "executableSHA256": "bb21253fd11c3a33af4d6f3ecb3d9e8644338afb08be084094ed1cfd40a54c59",
+      "checkCount": 5
+    },
+    {
+      "mode": "external-video-layout-test",
+      "exitCode": 0,
+      "elapsedSeconds": 7.042,
+      "startedAt": "2026-11-29T18:21:27+00:00",
+      "executableSHA256": "bb21253fd11c3a33af4d6f3ecb3d9e8644338afb08be084094ed1cfd40a54c59",
+      "checkCount": 6
+    },
+    {
+      "mode": "media-playback-test",
+      "exitCode": 0,
+      "elapsedSeconds": 6.242,
+      "startedAt": "2026-11-29T18:21:34+00:00",
+      "executableSHA256": "bb21253fd11c3a33af4d6f3ecb3d9e8644338afb08be084094ed1cfd40a54c59",
+      "checkCount": 13
+    },
+    {
+      "mode": "editor-test",
+      "exitCode": 0,
+      "elapsedSeconds": 102.15,
+      "startedAt": "2026-11-29T18:26:24+00:00",
+      "executableSHA256": "bb21253fd11c3a33af4d6f3ecb3d9e8644338afb08be084094ed1cfd40a54c59",
+      "checkCount": 91
+    }
+  ],
+  "extracted": [
+    {
+      "mode": "camera-calibration-test",
+      "exitCode": 0,
+      "elapsedSeconds": 4.545,
+      "startedAt": "2026-11-29T18:21:08+00:00",
+      "executableSHA256": "bb21253fd11c3a33af4d6f3ecb3d9e8644338afb08be084094ed1cfd40a54c59",
+      "checkCount": 5
+    },
+    {
+      "mode": "composition-test",
+      "exitCode": 0,
+      "elapsedSeconds": 12.072,
+      "startedAt": "2026-11-29T18:21:13+00:00",
+      "executableSHA256": "bb21253fd11c3a33af4d6f3ecb3d9e8644338afb08be084094ed1cfd40a54c59",
+      "checkCount": 25
+    },
+    {
+      "mode": "depth-image-test",
+      "exitCode": 0,
+      "elapsedSeconds": 9.716,
+      "startedAt": "2026-11-29T18:21:25+00:00",
+      "executableSHA256": "bb21253fd11c3a33af4d6f3ecb3d9e8644338afb08be084094ed1cfd40a54c59",
+      "checkCount": 5
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "checkCount": 5,
+  "checks": [
+    "Both file-based import paths preserve UV and project against the known camera",
+    "The importer rejects malformed landmarks without a project edit",
+    "All calibrated patches are one editor transaction with Undo and Redo",
+    "Production Metal draws the assigned image at the calibrated position",
+    "Save and Open preserve the baked edit without the original model and landmarks"
+  ],
+  "elapsedSeconds": 3.57324329164112,
+  "hardwareVerification": false,
+  "landmarkCount": 8,
+  "maximumErrorPixels": 3.595093471822542e-13,
+  "metalOutputSize": [
+    96,
+    64
+  ],
+  "metalSamplesRGBA": [
+    [
+      255,
+      0,
+      0,
+      255
+    ],
+    [
+      0,
+      0,
+      0,
+      255
+    ]
+  ],
+  "passed": true,
+  "rmsPixels": 2.0495186137532011e-13,
+  "timestampUTC": "2026-11-29T18:21:13Z"
+}
