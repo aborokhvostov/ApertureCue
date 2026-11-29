@@ -158,6 +158,10 @@ File → **Import projected OBJ…** читает polygonal Wavefront OBJ и п�
 
 В **File → Import calibrated OBJ…** выберите OBJ, затем JSON с соответствиями точек модели и пикселей. В диалоге **Camera fit ready** показаны число точек, среднеквадратичная и максимальная ошибки в пикселях и число будущих поверхностей. После **Import patches** результат можно редактировать и сохранить. **Edit → Undo Import calibrated OBJ** убирает все добавленные поверхности одним действием. Для пробы используйте `Examples/Calibration/Triangles.obj` и `Examples/Calibration/Landmarks.json` из ZIP. [Формат и пределы калибровки](camera-calibration.md)
 
+### Live OBJ
+
+**File → Import live OBJ…** добавляет сетку, которую Metal отрисовывает с буфером глубины. В **File → Live OBJ settings…** можно задать камеру, выбрать PNG или видео из медиатеки и указать маршрут. Save хранит сетку в проекте, а изменения импорта и настроек поддерживают Undo. Для пробы используйте `Examples/LiveOBJ/Crossing.obj`. [Руководство по живой сцене OBJ](live-obj.md)
+
 ## Воспроизведение
 
 **Play/Pause**, **Stop** и основной slider управляют master show clock и источниками в режиме Follow master. Stop ставит их на паузу и переводит к началу. Seek в pause обновляет кадр, сохраняя pause. Независимые источники продолжают использовать свои часы; управляйте ими через **Sources…** и при необходимости нажмите **Follow master**. В media inspector доступны **Loop ON/OFF**, volume, **Source playback / routing…** и **Relink media…**.

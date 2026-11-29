@@ -8,9 +8,11 @@ extension EditorController {
     }
     func updateActiveMedia() {
         let ordinary=Set(project.assets.map(\.id))
-        media.setActiveAssetIDs(Set(project.surfaces.compactMap(\.mediaID)).intersection(ordinary))
+        var active=Set(project.surfaces.compactMap(\.mediaID))
         let resolved=effectiveSurfaces
         var visible=Set(resolved.filter {$0.enabled && $0.opacity>0}.compactMap(\.mediaID))
+        if let texture=project.liveOBJScene?.mediaID {active.insert(texture);visible.insert(texture)}
+        media.setActiveAssetIDs(active.intersection(ordinary))
         if inputMode,let id=selectedIndex.flatMap({project.surfaces[$0].mediaID}) {visible.insert(id)}
         media.setVideoDemandIDs(visible.intersection(ordinary))
     }
@@ -33,6 +35,7 @@ extension EditorController {
     func montageDelete(id:UUID)throws {
         guard project.montages.contains(where:{$0.id==id}) else {throw ProjectError.invalid("montage no longer exists")}
         var candidate=project;candidate.montages.removeAll {$0.id==id}
+        if candidate.liveOBJScene?.mediaID==id {candidate.liveOBJScene?.mediaID=nil}
         for i in candidate.surfaces.indices where candidate.surfaces[i].mediaID==id {candidate.surfaces[i].mediaID=nil}
         for c in candidate.cues.indices {
             for i in candidate.cues[c].surfaces.indices where candidate.cues[c].surfaces[i].mediaID==id {candidate.cues[c].surfaces[i].mediaID=nil}

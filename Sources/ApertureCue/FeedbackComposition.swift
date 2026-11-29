@@ -37,7 +37,7 @@ private final class WeakFeedbackFrame {
         histories.removeAll {$0.value==nil}
         onUpdate?()
     }
-    func advance(surfaces:[Surface],outputs:[OutputConfig],groups:[SurfaceGroup],masks:[CompositionMask],materials:[MaterialDefinition],time:Double,blackout:Bool) {
+    func advance(surfaces:[Surface],outputs:[OutputConfig],groups:[SurfaceGroup],masks:[CompositionMask],materials:[MaterialDefinition],time:Double,blackout:Bool,liveOBJScene:LiveOBJScene? = nil) {
         let needed=Set(surfaces.filter {$0.enabled && $0.opacity>0}.compactMap(\.feedbackOutputID))
         if needed.isEmpty {if !textures.isEmpty || !renderers.isEmpty {reset()};return}
         let routes=outputs.filter {needed.contains($0.id)}.sorted {$0.id.uuidString<$1.id.uuidString}
@@ -62,6 +62,7 @@ private final class WeakFeedbackFrame {
                     view.isPaused=true;renderer=created;renderers[output.id]=created
                 }
                 renderer.surfaces=surfaces;renderer.outputID=output.id;renderer.compositionGroups=groups
+                renderer.liveOBJScene=liveOBJScene
                 renderer.globalMasks=masks;renderer.materialDefinitions=materials;renderer.materialTime=time
                 renderer.edgeBlend=output.edgeBlend;renderer.feedbackTextures=old;renderer.feedbackFrame=oldFrame;renderer.blackout=blackout
                 let descriptor=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.bgra8Unorm,width:output.width,height:output.height,mipmapped:false)

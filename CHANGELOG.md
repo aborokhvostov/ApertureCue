@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0-alpha.23 — Live OBJ rendering, 2026-11-29
+
+- Import an embedded OBJ model with a fitted starting view. Edit the camera, choose a media texture and route the model to a logical output.
+- Render intersecting surfaces with Metal depth testing, perspective-correct UV and camera clipping. Use the same composition path for preview, outputs and PNG export.
+- Save the live model and camera in schema 18 and include an original model for testing the import.
+
 ## 0.1.0-alpha.22 — Landmark camera calibration, 2026-11-29
 
 - Fit an OBJ projection from 3D-to-image landmarks and review its RMS and maximum pixel errors before import.

@@ -43,6 +43,11 @@ runCase("Camera calibration.OBJ bake", CameraCalibrationTests.self) { try $0.tes
 runCase("Camera calibration.noise and translation", CameraCalibrationTests.self) { try $0.testToleratesSmallImageNoiseAndLargeModelTranslation() }
 runCase("Camera calibration.input rejection", CameraCalibrationTests.self) { try $0.testRejectsInvalidDimensionsLandmarkCountDuplicatesAndRange() }
 runCase("Camera calibration.coplanarity and residual", CameraCalibrationTests.self) { try $0.testRejectsCoplanarLandmarksAndLargeResidual() }
+runCase("Live OBJ.initial camera and translated geometry", LiveOBJSceneTests.self) { try $0.testInitialCameraFramesTranslatedAndTinyGeometry() }
+runCase("Live OBJ.invalid geometry and camera budgets", LiveOBJSceneTests.self) { try $0.testRejectsMalformedSceneMeshCameraAndBudgets() }
+runCase("Live OBJ.media and output references", LiveOBJSceneTests.self) { try $0.testValidatesVisualMediaAndOutputLinks() }
+runCase("Live OBJ.legacy migration", LiveOBJSceneTests.self) { try $0.testSchemaSeventeenIgnoresAnUnrecognizedSceneField() }
+runCase("Live OBJ.history save recovery and collect", LiveOBJSceneTests.self) { try $0.testEmbeddedGeometrySurvivesHistorySaveRecoveryAndCollect() }
 runCase("Collect.independent media copy", CollectTests.self) { try $0.testCollectedProjectSurvivesOriginalDeletionAndDuplicateNames() }
 runCase("Collect.rollback no overwrite", CollectTests.self) { try $0.testMissingMediaRollsBackAndExistingDestinationIsUntouched() }
 runCase("Collect.camera symlink", CollectTests.self) { try $0.testCameraIdentitiesAndSymlinkMediaRemainPortable() }

@@ -34,13 +34,14 @@ extension EditorController {
     /// Export the document composition regardless of the editor's input preview.
     /// Restore every temporary renderer setting before its next visible frame.
     func compositionExportFrame(width:Int=1920,height:Int=1080) -> NSBitmapImageRep? {
-        let saved=renderer.surfaces,groups=renderer.compositionGroups,masks=renderer.globalMasks,edge=renderer.edgeBlend
+        let saved=renderer.surfaces,groups=renderer.compositionGroups,masks=renderer.globalMasks,edge=renderer.edgeBlend,scene=renderer.liveOBJScene
         defer {
             renderer.surfaces=saved;renderer.compositionGroups=groups
-            renderer.globalMasks=masks;renderer.edgeBlend=edge
+            renderer.globalMasks=masks;renderer.edgeBlend=edge;renderer.liveOBJScene=scene
         }
         renderer.surfaces=effectiveSurfaces
         renderer.compositionGroups=project.groups;renderer.globalMasks=project.globalMasks
+        renderer.liveOBJScene=project.liveOBJScene
         renderer.edgeBlend=renderer.outputID.flatMap {id in project.outputs.first(where:{$0.id==id})?.edgeBlend} ?? .init()
         return renderer.render(width:width,height:height)
     }

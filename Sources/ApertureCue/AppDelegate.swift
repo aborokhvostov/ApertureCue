@@ -64,6 +64,8 @@ import MappingCore
         file.addItem(item("Import Media…", #selector(EditorController.importMedia), "i")); file.addItem(item("Import Image Sequence…", #selector(EditorController.importSequence), "")); file.addItem(item("Export PNG…", #selector(EditorController.exportPNG), "e"))
         file.addItem(item("Import projected OBJ…", #selector(EditorController.importOBJ), ""))
         file.addItem(item("Import calibrated OBJ…", #selector(EditorController.importCalibratedOBJ), ""))
+        file.addItem(item("Import live OBJ…", #selector(EditorController.importLiveOBJ), ""))
+        file.addItem(item("Live OBJ settings…", #selector(EditorController.configureLiveOBJ), ""))
         file.addItem(item("Collect portable project…", #selector(EditorController.collectProject), ""))
         let edit = NSMenu(); edit.addItem(item("Undo", #selector(EditorController.undoEdit), "z")); edit.addItem(item("Redo", #selector(EditorController.redoEdit), "Z"))
         edit.addItem(.separator()); edit.addItem(item("Cut", #selector(NSText.cut(_:)), "x", target: nil)); edit.items.last?.target = nil
@@ -471,7 +473,9 @@ import MappingCore
     }
     func updateRender() {
         updateActiveMedia()
-        montagePool.update(time:showRuntime.time,playing:showRuntime.isPlaying,used:Set(project.surfaces.compactMap(\.mediaID)),serial:montageSerial,baseURL:baseURL)
+        var usedMedia = Set(project.surfaces.compactMap(\.mediaID))
+        if let texture = project.liveOBJScene?.mediaID { usedMedia.insert(texture) }
+        montagePool.update(time:showRuntime.time,playing:showRuntime.isPlaying,used:usedMedia,serial:montageSerial,baseURL:baseURL)
         let effective = effectiveSurfaces
         do { resolvedBaseSurfaces = try GroupEngine.resolve(surfaces:project.surfaces,groups:project.groups) }
         catch { resolvedBaseSurfaces = []; renderError = error.localizedDescription }

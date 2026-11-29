@@ -13,9 +13,10 @@ extension EditorController {
     func configureCompositionRenderer(_ target:MetalRenderer) {
         target.compositionGroups=project.groups;target.globalMasks=project.globalMasks
         target.materialDefinitions=project.materials;target.materialTime=showRuntime.time
+        target.liveOBJScene=project.liveOBJScene
         target.feedbackTextures=feedback?.textures ?? [:];target.feedbackFrame=feedback?.frame
         target.edgeBlend=target.outputID.flatMap {id in project.outputs.first(where:{$0.id==id})?.edgeBlend} ?? .init()
-        if target === renderer,inputMode {target.compositionGroups=[];target.globalMasks=[];target.edgeBlend = .init()}
+        if target === renderer,inputMode {target.compositionGroups=[];target.globalMasks=[];target.edgeBlend = .init();target.liveOBJScene=nil}
     }
     func updateCompositionConfiguration() {
         for target in allCompositionRenderers {configureCompositionRenderer(target)}
@@ -26,7 +27,7 @@ extension EditorController {
         }
     }
     func advanceFeedback() {
-        feedback?.advance(surfaces:effectiveSurfaces,outputs:project.outputs,groups:project.groups,masks:project.globalMasks,materials:project.materials,time:showRuntime.time,blackout:blackout)
+        feedback?.advance(surfaces:effectiveSurfaces,outputs:project.outputs,groups:project.groups,masks:project.globalMasks,materials:project.materials,time:showRuntime.time,blackout:blackout,liveOBJScene:project.liveOBJScene)
     }
     func configureFeedback() {
         guard let index=selectedIndex else {return}

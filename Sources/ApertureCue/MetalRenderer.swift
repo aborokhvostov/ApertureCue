@@ -30,6 +30,10 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     let device: MTLDevice
     let media: MediaPool
     var surfaces: [Surface] = []
+    var liveOBJScene: LiveOBJScene? {
+        didSet { if liveOBJScene == nil { liveOBJPass.removeGeometry() } }
+    }
+    let liveOBJPass: LiveOBJPass
     var outputID: UUID?
     var blackout = false
     let queue: MTLCommandQueue
@@ -86,6 +90,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         self.media = media
         self.acquireDrawable=acquireDrawable
         device = media.device
+        liveOBJPass = LiveOBJPass(device: media.device)
         guard let queue = device.makeCommandQueue() else {
             Self.lastInitializationError = "Metal command queue unavailable"
             return nil
@@ -453,6 +458,21 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         strokeCache[surface.id] = cached; return cached
     }
 
+    static let mediaSampleShaderSource = """
+    float4 apertureSampleMedia(texture2d<float> image, texture2d<float> nextImage, float2 uv,
+                               float4 mediaX, float4 mediaY, float4 blendX, float4 blendY) {
+        constexpr sampler s(coord::normalized,address::clamp_to_edge,filter::linear);
+        float3 p = float3(uv, 1.0);
+        float4 first = image.sample(s, float2(dot(mediaX.xyz, p), dot(mediaY.xyz, p)));
+        float weight = blendX.w;
+        if (weight <= 0.0) return first;
+        float4 second = nextImage.sample(s, float2(dot(blendX.xyz, p), dot(blendY.xyz, p)));
+        float alpha = mix(first.a, second.a, weight);
+        float3 premultiplied = mix(first.rgb * first.a, second.rgb * second.a, weight);
+        return alpha > 0.0 ? float4(premultiplied / alpha, alpha) : float4(0.0);
+    }
+    """
+
     static let shaderSource = """
     #include <metal_stdlib>
     using namespace metal;
@@ -484,19 +504,10 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     \(Effects.metalFunction)
     \(MaterialProgram.metalFunctions)
     \(maskShaderFunctions)
+    \(mediaSampleShaderSource)
     float4 sampleMaterial(texture2d<float> image, texture2d<float> nextImage, constant Uniforms& u, float2 uv) {
-        constexpr sampler s(coord::normalized,address::clamp_to_edge,filter::linear);
         float kind = u.misc.x;
-        if (kind < 0.5) {
-            float3 p = float3(uv, 1.0);
-            float4 first = image.sample(s, float2(dot(u.mediaX.xyz, p), dot(u.mediaY.xyz, p)));
-            float weight = u.blendX.w;
-            if (weight <= 0.0) return first;
-            float4 second = nextImage.sample(s, float2(dot(u.blendX.xyz, p), dot(u.blendY.xyz, p)));
-            float alpha = mix(first.a, second.a, weight);
-            float3 premultiplied = mix(first.rgb * first.a, second.rgb * second.a, weight);
-            return alpha > 0.0 ? float4(premultiplied / alpha, alpha) : float4(0.0);
-        }
+        if (kind < 0.5) return apertureSampleMedia(image,nextImage,uv,u.mediaX,u.mediaY,u.blendX,u.blendY);
         if (kind < 2.5 && kind > 1.5) return float4(uv.x,uv.y,1.0-uv.x,1.0);
         if (kind > 2.5 && kind < 3.5) return float4(1.0);
         float2 cell=floor(uv*float2(12.0,8.0));float check=fmod(cell.x+cell.y,2.0);

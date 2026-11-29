@@ -13,10 +13,11 @@ for task_demo in Demo Composition ControlMapping ExternalVideo Groups LightEngin
   cp "examples/Demo/$task_demo.aperturecue.json" "$task_release/Demo/"
 done
 cp examples/Demo/calibration.png examples/Demo/motion.mov "$task_release/Demo/"
-mkdir -p "$task_release/Examples/Materials" "$task_release/Examples/SVG" "$task_release/Examples/Calibration"
+mkdir -p "$task_release/Examples/Materials" "$task_release/Examples/SVG" "$task_release/Examples/Calibration" "$task_release/Examples/LiveOBJ"
 cp examples/Materials/OriginalGradient.fs examples/Materials/OriginalTint.fs "$task_release/Examples/Materials/"
 cp examples/SVG/geometry.svg "$task_release/Examples/SVG/"
 cp examples/Calibration/Triangles.obj examples/Calibration/Landmarks.json "$task_release/Examples/Calibration/"
+cp examples/LiveOBJ/Crossing.obj "$task_release/Examples/LiveOBJ/"
 mkdir -p "$task_release/Media/Frames"
 cp examples/Media/Media.aperturecue.json examples/Media/original-time-colors.mov examples/Media/original-stereo-tones.wav "$task_release/Media/"
 for task_frame in frame1 frame2 frame10 frame11; do
@@ -34,6 +35,8 @@ warps, scoped masks and isolated groups without external media or hardware.
 Original import examples are in Examples/Materials and Examples/SVG.
 Use File > Import calibrated OBJ and choose both files in Examples/Calibration
 to fit a camera from an original synthetic landmark set and import the patches.
+Use File > Import live OBJ and select Examples/LiveOBJ/Crossing.obj. Open
+File > Live OBJ settings to adjust the camera or assign a project image or video.
 Demo/ShowControl.aperturecue.json contains a procedural show. Use Show >
 Conductor to launch its two rows independently. Timeline contains a bounded Jump
 and a Pause marker. Schedule and OSC/MIDI dispatch are session controls.

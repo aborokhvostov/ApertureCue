@@ -233,7 +233,7 @@ public struct Cue: Codable, Equatable, Identifiable, Sendable {
 }
 
 public struct Project: Codable, Equatable, Sendable {
-    public static let currentVersion = 17
+    public static let currentVersion = 18
     public var version: Int
     public var name: String
     public var assets: [MediaAsset]
@@ -252,18 +252,20 @@ public struct Project: Codable, Equatable, Sendable {
     public var materials:[MaterialDefinition] = []
     public var globalMasks:[CompositionMask] = []
     public var montages:[MediaMontage]
+    public var liveOBJScene: LiveOBJScene?
     /// Editor state for current layers, independent of scene snapshots.
     public var geometryLockedSurfaceIDs: Set<UUID>
     public var sourceMediaIDs:Set<UUID> {Set(assets.map(\.id)+(version>=7 ? montages.map(\.id) : []))}
     public init(version: Int = Project.currentVersion, name: String = "Untitled", assets: [MediaAsset] = [],
                 surfaces: [Surface] = [], outputs: [OutputConfig] = [], cues: [Cue] = [],
                 fixtures: [Fixture] = [], timeline: [AutomationTrack] = [], groups: [SurfaceGroup] = [], timelineSettings:TimelineSettings? = nil,
-                montages:[MediaMontage]=[], geometryLockedSurfaceIDs: Set<UUID> = []) {
+                montages:[MediaMontage]=[], geometryLockedSurfaceIDs: Set<UUID> = [], liveOBJScene: LiveOBJScene? = nil) {
         self.version=version; self.name=name; self.assets=assets; self.surfaces=surfaces; self.outputs=outputs; self.cues=cues
         self.fixtures=fixtures; self.timeline=timeline; self.groups=groups
         self.timelineSettings=timelineSettings ?? TimelineSettings.inferred(from:timeline)
         self.montages=montages
         self.geometryLockedSurfaceIDs = geometryLockedSurfaceIDs
+        self.liveOBJScene = liveOBJScene
     }
     public static func demo() -> Project {
         let output = OutputConfig(name:"Projector 1")
@@ -277,7 +279,7 @@ public struct Project: Codable, Equatable, Sendable {
             Cue(name:"Aligned", surfaces:cueSurfaces, duration:2)
         ])
     }
-    private enum CodingKeys: String, CodingKey { case version,name,assets,surfaces,outputs,cues,fixtures,timeline,groups,timelineSettings,montages,geometryLockedSurfaceIDs,materials,globalMasks,conductor,showSchedule,showControlTracks,controlMap }
+    private enum CodingKeys: String, CodingKey { case version,name,assets,surfaces,outputs,cues,fixtures,timeline,groups,timelineSettings,montages,geometryLockedSurfaceIDs,materials,globalMasks,conductor,showSchedule,showControlTracks,controlMap,liveOBJScene }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy:CodingKeys.self)
         let version=try c.decodeIfPresent(Int.self,forKey:.version) ?? 0
@@ -347,6 +349,7 @@ public struct Project: Codable, Equatable, Sendable {
             showControlTracks = try c.decodeIfPresent([ShowControlTrack].self, forKey: .showControlTracks) ?? []
         }
         if version >= 15 { controlMap = try c.decodeIfPresent(ControlMap.self, forKey: .controlMap) ?? ControlMap() }
+        if version >= 18 { liveOBJScene = try c.decodeIfPresent(LiveOBJScene.self, forKey: .liveOBJScene) }
     }
 
     private static func decodeTimelineSettings(_ container: KeyedDecodingContainer<CodingKeys>, version: Int) throws -> TimelineSettings? {
@@ -374,6 +377,7 @@ public struct Project: Codable, Equatable, Sendable {
             try c.encode(showControlTracks, forKey: .showControlTracks)
         }
         if version >= 15 { try c.encode(controlMap, forKey: .controlMap) }
+        if version >= 18 { try c.encodeIfPresent(liveOBJScene, forKey: .liveOBJScene) }
         if version >= 8 {
             try c.encode(geometryLockedSurfaceIDs.map(\.uuidString).sorted(), forKey: .geometryLockedSurfaceIDs)
         }

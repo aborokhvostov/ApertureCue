@@ -1,0 +1,15 @@
+# Original ApertureCue exercise: two intersecting panels with separate UV regions.
+v -1.125 -0.975 -1.5
+v 3 -2.6 -4
+v 0 2 -2.5
+v -3 -2.6 -4
+v 1.125 -0.975 -1.5
+v 0 2 -2.5
+vt 0.03 0.1
+vt 0.43 0.1
+vt 0.23 0.9
+vt 0.57 0.1
+vt 0.97 0.1
+vt 0.77 0.9
+f 1/1 2/2 3/3
+f 4/4 5/5 6/6

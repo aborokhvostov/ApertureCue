@@ -14,11 +14,7 @@ enum OBJProjection: Sendable {
     }
 
     func prepare(file: URL, mediaID: UUID?) throws -> Prepared {
-        let data = try Self.read(file, limit: 16 * 1024 * 1024, kind: "OBJ")
-        guard let source = String(data: data, encoding: .utf8) else {
-            throw SystemFailure(message: "The OBJ file must contain UTF-8 text.")
-        }
-        let mesh = try OBJMesh.parse(source)
+        let mesh = try Self.readMesh(file)
         switch self {
         case .manual(let camera):
             return Prepared(patches: try mesh.projectedSurfaces(camera: camera, mediaID: mediaID), fit: nil)
@@ -34,6 +30,14 @@ enum OBJProjection: Sendable {
             let patches = try mesh.projectedSurfaces(camera: fitted.camera, mediaID: mediaID)
             return Prepared(patches: patches, fit: fitted)
         }
+    }
+
+    static func readMesh(_ file: URL) throws -> OBJMesh {
+        let data = try read(file, limit: 16 * 1024 * 1024, kind: "OBJ")
+        guard let source = String(data: data, encoding: .utf8) else {
+            throw SystemFailure(message: "The OBJ file must contain UTF-8 text.")
+        }
+        return try OBJMesh.parse(source)
     }
 
     private static func read(_ url: URL, limit: Int, kind: String) throws -> Data {

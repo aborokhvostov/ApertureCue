@@ -115,10 +115,15 @@ extension MetalRenderer {
         if feedbackLease != nil {buffer.addCompletedHandler { _ in withExtendedLifetime(feedbackLease) {} }}
         encodingSize=SIMD2(Float(target.width),Float(target.height))
         let visible=surfaces.filter { $0.enabled && $0.opacity>0 && (outputID==nil || $0.outputID==nil || $0.outputID==outputID) }
+        let liveScene = liveOBJScene.flatMap { scene in
+            outputID == nil || scene.outputID == nil || scene.outputID == outputID ? scene : nil
+        }
         let ids=Set(visible.map(\.id));geometryCache.retain(keys:ids);inputGridCache.retain(keys:ids)
         let materialIDs=Set(visible.compactMap(\.materialID))
         materialCache=materialCache.filter { materialDefinitions.contains($0.value.definition) || materialIDs.contains($0.key) }
-        let resources=media.frameResources(for:Set(visible.compactMap(\.mediaID)))
+        var mediaIDs = Set(visible.compactMap(\.mediaID))
+        if let id = liveScene?.mediaID { mediaIDs.insert(id) }
+        let resources=media.frameResources(for:mediaIDs)
         do {
             if blackout {
                 let pass=descriptor.copy() as! MTLRenderPassDescriptor
@@ -176,12 +181,19 @@ extension MetalRenderer {
                     }
                 }
             }
-            if globalMasks.isEmpty && edgeBlend == .init() { try render(visible,to:target,inside:nil,opaque:true) }
-            else {
-                let intermediate=try targetTexture();try render(visible,to:intermediate,inside:nil,opaque:true)
+            let usesOutputEffects = !globalMasks.isEmpty || edgeBlend != .init()
+            let composed = usesOutputEffects ? try targetTexture() : target
+            try render(visible,to:composed,inside:nil,opaque:true)
+            if let liveScene {
+                do {
+                    try liveOBJPass.encode(liveScene, into: composed, command: buffer,
+                                           resources: resources, fallback: fallback, leases: leases)
+                } catch { errorDescription = error.localizedDescription }
+            }
+            if usesOutputEffects {
                 guard let encoder=buffer.makeRenderCommandEncoder(descriptor:pass(target,.clear,true)) else { throw ProjectError.invalid("composition post encoder unavailable") }
                 defer {encoder.endEncoding()}
-                try composite(intermediate,encoder:encoder,opacity:1,blend:"normal",masks:globalMasks,inverse:.identity,effects:.init(),edge:edgeBlend)
+                try composite(composed,encoder:encoder,opacity:1,blend:"normal",masks:globalMasks,inverse:.identity,effects:.init(),edge:edgeBlend)
             }
         } catch {
             errorDescription=error.localizedDescription

@@ -175,6 +175,7 @@ public enum ProjectStore {
             for index in portable.cues.indices { portable.cues[index].curve = .linear }
         }
         if portable.version < 15 { portable.controlMap = ControlMap() }
+        if portable.version < 18 { portable.liveOBJScene = nil }
         portable.version = Project.currentVersion
         try validate(portable)
         let base = url.deletingLastPathComponent().standardizedFileURL
@@ -446,6 +447,18 @@ public enum ProjectStore {
             guard output.screenIndex >= 0, output.screenIndex < 64, (1...16384).contains(output.width), (1...16384).contains(output.height) else { throw ProjectError.invalid("invalid output size or screen index") }
         }
         try MontageProgram.validate(montages:project.version>=7 ? project.montages : [],assets:project.assets,legacy:project.version < 14)
+        if project.version >= 18, let scene = project.liveOBJScene {
+            try scene.validate()
+            if let mediaID = scene.mediaID {
+                let hasVisualAsset = project.assets.contains { $0.id == mediaID && $0.kind != "audio" }
+                guard hasVisualAsset || project.montages.contains(where: { $0.id == mediaID }) else {
+                    throw ProjectError.invalid("live OBJ scene references a missing or nonvisual media source")
+                }
+            }
+            if let outputID = scene.outputID, !outputIDs.contains(outputID) {
+                throw ProjectError.invalid("live OBJ scene references a missing output")
+            }
+        }
         if project.version >= 3, (project.surfaces + project.cues.flatMap(\.surfaces)).contains(where:{ !$0.group.isEmpty }) {
             throw ProjectError.invalid("schema 3 uses groupID references; legacy group labels must be migrated from a version 0...2 document")
         }
