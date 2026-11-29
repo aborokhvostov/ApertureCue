@@ -58,6 +58,17 @@ public func runCase<T:XCTestCase>(_ name:String,_ type:T.Type,_ body:(T)throws->
     catch { fail("Teardown error: \(error)",file:#filePath,line:#line) }
     print("\(failures == before ? "PASS" : "FAIL") \(name)")
 }
+public func runAsyncCase<T: XCTestCase>(_ name: String, _ type: T.Type, _ body: (T) async throws -> Void) async {
+    cases += 1
+    let before = failures, instance = T()
+    do {
+        try instance.setUpWithError()
+        try await body(instance)
+    } catch { fail("Uncaught error: \(error)", file: #filePath, line: #line) }
+    do { try instance.tearDownWithError() }
+    catch { fail("Teardown error: \(error)", file: #filePath, line: #line) }
+    print("\(failures == before ? "PASS" : "FAIL") \(name)")
+}
 public func finishTests() -> Int32 {
     print("Standalone core checks: \(cases) test methods, \(failures) failed assertions")
     return failures == 0 ? 0 : 1

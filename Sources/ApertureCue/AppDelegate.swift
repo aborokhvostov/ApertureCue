@@ -26,10 +26,12 @@ import MappingCore
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func applicationDidChangeScreenParameters(_ notification: Notification) {
+        editor?.liveStructuredLightSession?.displayConfigurationChanged()
         editor?.reconcileOutputWindows()
     }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard editor.confirmDiscard() else { return .terminateCancel }
+        editor.liveStructuredLightSession?.cancel()
         editor.showRuntime.pause()
         editor.resetShowControlSessions()
         editor.media.reset()
@@ -68,6 +70,8 @@ import MappingCore
         file.addItem(item("Live OBJ settings…", #selector(EditorController.configureLiveOBJ), ""))
         file.addItem(item("Live OBJ lighting…", #selector(EditorController.configureLiveOBJLighting), ""))
         let scanner = NSMenu(title: "Structured light scanner")
+        scanner.addItem(item("Automatic capture…", #selector(EditorController.startStructuredLightCapture), ""))
+        scanner.addItem(.separator())
         scanner.addItem(item("Export patterns…", #selector(EditorController.exportStructuredLightPatterns), ""))
         scanner.addItem(item("Decode captures…", #selector(EditorController.decodeStructuredLightCaptures), ""))
         let scannerItem = NSMenuItem(title: "Structured light scanner", action: nil, keyEquivalent: "")
@@ -171,6 +175,7 @@ import MappingCore
     var fixtureEditorWindow: FixtureEditorWindow?
     var externalVideo: ExternalVideoSession!
     var externalVideoWindow: ExternalVideoWindow?
+    var liveStructuredLightSession: StructuredLightLiveSession?
     let syphonOutput = SyphonOutputSession()
     var syphonOutputWindow: SyphonOutputWindow?
     var projectorWindow: PJLinkWindowController?
@@ -190,7 +195,9 @@ import MappingCore
             return []
         }
     }
-    var blackout = false
+    var blackout = false {
+        didSet { if blackout { liveStructuredLightSession?.cancel() } }
+    }
     var baseURL: URL { projectURL?.deletingLastPathComponent() ?? URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true) }
     var selectedIndex: Int? { project.surfaces.firstIndex { $0.id == selectedID } }
     var editableGeometryIndex: Int? {
@@ -658,6 +665,7 @@ import MappingCore
         updateRecordingInspector()
     }
     @objc func newProject() {
+        liveStructuredLightSession?.cancel()
         stopAutomationRecording(reason:"New project")
         guard confirmDiscard() else { return }; resetShowControlSessions(); resetControlMappings(); externalVideo.stop(); syphonOutput.stop(); projectorWindow?.reset(); closeFirmata(); resetAutomationRecording(); closeOutputs(); project = Project(name:"Untitled",surfaces:[Surface()],outputs:[OutputConfig()]); projectURL = nil; recoveryBaseline=nil; sourceWindow?.close();sourceWindow=nil;media.reset();workMessage=""
         history.clear(); cueEngine.cancel(); cueTarget = nil; cueBefore = nil; selectedMediaID = nil; selectedGroupID = nil; editError = ""; overlay.maskMode = false; overlay.meshMode = false; overlay.pathMode = false;overlay.warpMode=false;overlay.drawMode=false; documentGeneration = UUID();feedback?.reset()
@@ -668,6 +676,7 @@ import MappingCore
         if p.runModal() == .OK, let url = p.url { openProject(url) }
     }
     func openProject(_ url:URL) {
+        liveStructuredLightSession?.cancel()
         stopAutomationRecording(reason:"Open project")
         guard confirmDiscard() else { return }
         do {
@@ -723,7 +732,12 @@ import MappingCore
             return true
         } catch {workMessage="Recovery could not be discarded: "+error.localizedDescription;return false}
     }
-    func windowShouldClose(_ sender:NSWindow) -> Bool { if sender === window { return confirmDiscard() }; return true }
+    func windowShouldClose(_ sender:NSWindow) -> Bool {
+        guard sender === window else { return true }
+        guard confirmDiscard() else { return false }
+        liveStructuredLightSession?.cancel()
+        return true
+    }
     @objc func undoEdit() { stopAutomationRecording(reason:"Undo"); commitInterruptedCue(); if let p = history.undo(current:project) { project = p; dirty = true; reconcile(); refresh() } }
     @objc func redoEdit() { stopAutomationRecording(reason:"Redo"); commitInterruptedCue(); if let p = history.redo(current:project) { project = p; dirty = true; reconcile(); refresh() } }
     @objc func importMedia() {

@@ -8,8 +8,73 @@ import MappingCore
 }
 
 extension EditorController {
+    @objc func startStructuredLightCapture() {
+        guard !StructuredLightJob.busy, liveStructuredLightSession == nil else { return }
+        guard !blackout else {
+            showError(SystemFailure(message: "Release Blackout before starting a scanner capture."))
+            return
+        }
+        let generation = documentGeneration
+        let displays = ProjectionDisplay.connected.compactMap { display -> (display: ProjectionDisplay, plan: StructuredLightPlan)? in
+            guard let raster = try? StructuredLightPresenter.raster(for: display),
+                  let plan = try? StructuredLightPlan(width: raster.width, height: raster.height) else { return nil }
+            return (display, plan)
+        }
+        let cameras = StructuredLightCameras.choices()
+        guard !displays.isEmpty, !cameras.isEmpty else {
+            showError(SystemFailure(message: displays.isEmpty ? "Connect a non-mirrored display with a supported pixel raster." : "Connect a camera before starting the scanner."))
+            return
+        }
+        let displayNames = displays.enumerated().map { index, choice in
+            "\(index + 1). \(choice.display.screen.localizedName) (\(choice.plan.width) × \(choice.plan.height))"
+        }
+        let cameraNames = cameras.enumerated().map { "\($0.offset + 1). \($0.element.name)" }
+        let displayPicker = ActionPopUp(items: ["Choose projector display…"] + displayNames, action: { _ in })
+        let cameraPicker = ActionPopUp(items: ["Choose capture camera…"] + cameraNames, action: { _ in })
+        let settle = ActionField("250", action: { _ in })
+        displayPicker.setAccessibilityLabel("Projector display")
+        cameraPicker.setAccessibilityLabel("Capture camera")
+        settle.setAccessibilityLabel("Settling milliseconds")
+        for control in [displayPicker, cameraPicker] { control.widthAnchor.constraint(equalToConstant: 316).isActive = true }
+        settle.widthAnchor.constraint(equalToConstant: 85).isActive = true
+        let view = stack([label("Projector display"), displayPicker, label("Capture camera"), cameraPicker,
+                          label("Settling time (ms)"), settle], spacing: 5)
+        view.frame = NSRect(x: 0, y: 0, width: 326, height: max(145, view.fittingSize.height))
+        let alert = NSAlert()
+        alert.messageText = "Automatic structured-light capture"
+        alert.informativeText = "The selected display will show fullscreen patterns while the selected camera records. Keep the setup still and press Escape to cancel."
+        alert.accessoryView = view
+        alert.addButton(withTitle: "Choose destination…")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn, documentGeneration == generation else { return }
+        do {
+            let display = displayPicker.indexOfSelectedItem - 1, camera = cameraPicker.indexOfSelectedItem - 1
+            guard displays.indices.contains(display), cameras.indices.contains(camera) else {
+                throw SystemFailure(message: "Select both a display and a camera.")
+            }
+            let milliseconds = try scannerIntegers([settle])[0]
+            guard (0...5000).contains(milliseconds) else { throw SystemFailure(message: "Settling time must be 0…5000 milliseconds.") }
+            guard let parent = chooseScannerFolder(title: "Choose a destination for captures and the scanner map", prompt: "Start scan"),
+                  documentGeneration == generation, liveStructuredLightSession == nil, !StructuredLightJob.busy, !blackout else { return }
+            let choice = displays[display]
+            let session = StructuredLightLiveSession(displayID: choice.display.id, cameraID: cameras[camera].id, plan: choice.plan,
+                                                     settlingSeconds: Double(milliseconds) / 1000, parent: parent) { [weak self] result in
+                guard let self else { return }
+                self.liveStructuredLightSession = nil
+                guard self.documentGeneration == generation else { return }
+                switch result {
+                case .success(let exported): self.showScannerExport(exported)
+                case .failure(let error) where error is CancellationError: break
+                case .failure(let error): self.showError(error)
+                }
+            }
+            liveStructuredLightSession = session
+            session.start()
+        } catch { showError(error) }
+    }
+
     @objc func exportStructuredLightPatterns() {
-        guard !StructuredLightJob.busy else { return }
+        guard !StructuredLightJob.busy, liveStructuredLightSession == nil else { return }
         let generation = documentGeneration
         let output = project.outputs.first
         let inputs = scannerInputs([("Projector width", output?.width ?? 1920), ("Projector height", output?.height ?? 1080)])
@@ -30,7 +95,7 @@ extension EditorController {
     }
 
     @objc func decodeStructuredLightCaptures() {
-        guard !StructuredLightJob.busy else { return }
+        guard !StructuredLightJob.busy, liveStructuredLightSession == nil else { return }
         let generation = documentGeneration
         let defaults = StructuredLightThresholds()
         let inputs = scannerInputs([("Reference contrast", defaults.referenceContrast), ("Pair contrast", defaults.pairContrast),

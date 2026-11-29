@@ -239,4 +239,10 @@ runCase("StructuredLightTests.testDecodesIndependentWarpWithAlbedoAndOffset", St
 runCase("StructuredLightTests.testRejectsShadowContrastInconsistencyAndUnusedCodes", StructuredLightTests.self) { try $0.testRejectsShadowContrastInconsistencyAndUnusedCodes() }
 runCase("StructuredLightTests.testSingleProjectorPixelAndCaptureBudget", StructuredLightTests.self) { try $0.testSingleProjectorPixelAndCaptureBudget() }
 runCase("StructuredLightTests.testRejectsMalformedCapturesAndPlan", StructuredLightTests.self) { try $0.testRejectsMalformedCapturesAndPlan() }
+runCase("StructuredLightAcquisitionTests.testValidatesTimingConfiguration", StructuredLightAcquisitionTests.self) { try $0.testValidatesTimingConfiguration() }
+await runAsyncCase("StructuredLightAcquisitionTests.testCapturesEachPatternInOrderAndForwardsDeadlines", StructuredLightAcquisitionTests.self) { try await $0.testCapturesEachPatternInOrderAndForwardsDeadlines() }
+await runAsyncCase("StructuredLightAcquisitionTests.testRejectsInvalidAndStaleTimestamps", StructuredLightAcquisitionTests.self) { try await $0.testRejectsInvalidAndStaleTimestamps() }
+await runAsyncCase("StructuredLightAcquisitionTests.testRejectsUnusableOrChangingCameraRasterBeforeWritingIt", StructuredLightAcquisitionTests.self) { try await $0.testRejectsUnusableOrChangingCameraRasterBeforeWritingIt() }
+await runAsyncCase("StructuredLightAcquisitionTests.testStopsOnAdapterOrWriterFailure", StructuredLightAcquisitionTests.self) { try await $0.testStopsOnAdapterOrWriterFailure() }
+await runAsyncCase("StructuredLightAcquisitionTests.testCancellationBetweenStagesStopsTheSequence", StructuredLightAcquisitionTests.self) { try await $0.testCancellationBetweenStagesStopsTheSequence() }
 exit(finishTests())

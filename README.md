@@ -48,7 +48,7 @@ calibrated OBJ projection as editable surfaces. [Workflow and example](docs/came
 
 **File → Import live OBJ…** embeds a mesh in the project and renders it through a Metal depth buffer. Set its camera, media texture and output in **Live OBJ settings…**. [Live OBJ workflow](docs/live-obj.md)
 
-**File → Live OBJ lighting…** applies ambient and directional light using authored OBJ normals and geometric fallbacks. **File → Structured light scanner** exports Gray-code patterns and decodes captured PNGs into a camera-to-projector map. [OBJ lighting](docs/live-obj.md#освещение-модели) · [Scanner workflow](docs/structured-light.md)
+**File → Live OBJ lighting…** applies ambient and directional light using authored OBJ normals and geometric fallbacks. **File → Structured light scanner → Automatic capture…** presents Gray-code patterns on a selected display, captures settled camera frames, and saves a camera-to-projector map. [OBJ lighting](docs/live-obj.md#освещение-модели) · [Scanner workflow](docs/structured-light.md)
 
 [Download the Apple Silicon development build (alpha 24)](https://github.com/aborokhvostov/ApertureCue/releases/tag/v0.1.0-alpha.24). The archive includes the live OBJ exercise, calibration files and original demos. The app uses ad hoc signing without notarization. [Archive verification and checksum](docs/verification/distribution.md#alpha-24)
 
@@ -121,6 +121,7 @@ dist/ApertureCue.app/Contents/MacOS/ApertureCue --composition-test
 dist/ApertureCue.app/Contents/MacOS/ApertureCue --camera-calibration-test
 dist/ApertureCue.app/Contents/MacOS/ApertureCue --live-obj-test
 dist/ApertureCue.app/Contents/MacOS/ApertureCue --structured-light-test
+dist/ApertureCue.app/Contents/MacOS/ApertureCue --structured-light-live-test
 dist/ApertureCue.app/Contents/MacOS/ApertureCue --live-composition-test
 dist/ApertureCue.app/Contents/MacOS/ApertureCue --live-editor-test
 dist/ApertureCue.app/Contents/MacOS/ApertureCue --protocol-loopback
@@ -144,6 +145,12 @@ dist/ApertureCue.app/Contents/MacOS/ApertureCue --show-schedule-test
 dist/ApertureCue.app/Contents/MacOS/ApertureCue --show-control-test
 dist/ApertureCue.app/Contents/MacOS/ApertureCue --montage-test
 dist/ApertureCue.app/Contents/MacOS/ApertureCue --benchmark
+```
+
+The scanner's visible, camera-free display test opens an AppKit test window and presents two grayscale patterns. Bring the test window forward if macOS leaves it in the background.
+
+```sh
+open -n -W -a "$PWD/dist/ApertureCue.app" --args --structured-light-presenter-test "$PWD"
 ```
 
 The GPU tests require a logged-in macOS graphics session. `--media-playback-test` checks per-source transports/modes, exact seek generations/PTS/colors, frozen image frames/cache bounds and camera simulator loss/replacement. `--media-soak-test` adds a 120-second four-source H.264 interval, separately reporting missing pulls, PTS age and clock drift; it is not show-length or physical AV synchronization evidence. `--audio-test` uses the actual PCM reader/engine in silent offline mode, without starting hardware audio. `--durability-test` uses an original isolated temporary project and SIGKILL of its own guarded writer, verifying recovery and stale/corrupt preservation. Reports are under `artifacts/local/media-playback/`, `audio-test/` and `durability/`. `--live-editor-test` exercises the visible editor with its production timer, material clock, static overlay retention, native Input/Output actions and auto-resize; its report is `artifacts/local/live-editor/report.json`. `--live-composition-test` shows an original 1920×1080 composition and records a bounded main-queue probe plus drawable-wait/cancellation/recovery fixtures in `artifacts/local/live-composition/report.json`; it does not measure optical refresh or certify throughput. `--composition-test` writes `artifacts/local/composition-test.json` with production material/FX, isolated groups, scoped masks, warped source coordinates, edge ramps and delayed feedback checks; CPU cache accounting and GPU lifetime bounds are tested separately from physical hardware. `--editor-test` checks production document methods/native hidden controls and writes `artifacts/local/editor-test/report.json`. `--montage-test` checks generated H.264 temporal/rotation/low-FPS/variable-frame fixtures through production readers, true PTS coverage, gap composition, bounded decoder concurrency and ordinary-source isolation, writing `artifacts/local/montage-test.json`. `--self-test` exercises the production Metal shader and AVFoundation path and writes `artifacts/local/self-test.json`, original test media and image results. `--protocol-loopback` checks real localhost OSC delivery and MIDI parsing. `--lighting-test` exercises production GPU composition → fixture sampling → UDP ports 6454/5568 → packet decode and writes `artifacts/local/lighting-test.json`; it does not certify physical nodes. `--benchmark` presents real visible drawables and writes `artifacts/local/live-benchmark.json`. The self-test's separate offscreen readback benchmark is not live presentation FPS.

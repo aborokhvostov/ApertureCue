@@ -37,6 +37,19 @@ enum StructuredLightFiles {
         let summary: StructuredLightSummary?
     }
 
+    struct StagedPackage: Sendable {
+        let staging: URL
+        let destination: URL
+
+        func publish() throws {
+            try FileManager.default.moveItem(at: staging, to: destination)
+        }
+
+        func discard() {
+            try? FileManager.default.removeItem(at: staging)
+        }
+    }
+
     static func exportPatterns(_ plan: StructuredLightPlan, in parent: URL) throws -> Export {
         let directory = try makePackage(in: parent, prefix: "Scanner Patterns") { staging in
             try writeManifest(plan, to: staging)
@@ -194,18 +207,22 @@ enum StructuredLightFiles {
     }
 
     private static func makePackage(in parent: URL, prefix: String, write: (URL) throws -> Void) throws -> URL {
+        let package = try stagePackage(in: parent, prefix: prefix)
+        defer { package.discard() }
+        try write(package.staging)
+        try package.publish()
+        return package.destination
+    }
+
+    static func stagePackage(in parent: URL, prefix: String) throws -> StagedPackage {
         let suffix = UUID().uuidString.lowercased()
         let staged = parent.appendingPathComponent(".aperturecue-scan-\(suffix)", isDirectory: true)
         let final = parent.appendingPathComponent("\(prefix) \(suffix.prefix(8))", isDirectory: true)
-        let manager = FileManager.default
-        try manager.createDirectory(at: staged, withIntermediateDirectories: false)
-        defer { try? manager.removeItem(at: staged) }
-        try write(staged)
-        try manager.moveItem(at: staged, to: final)
-        return final
+        try FileManager.default.createDirectory(at: staged, withIntermediateDirectories: false)
+        return StagedPackage(staging: staged, destination: final)
     }
 
-    private static func encode<T: Encodable>(_ value: T, to url: URL) throws {
+    static func encode<T: Encodable>(_ value: T, to url: URL) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try encoder.encode(value).write(to: url, options: .withoutOverwriting)

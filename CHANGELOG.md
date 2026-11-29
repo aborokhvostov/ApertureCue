@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0-alpha.25 — Automatic structured-light capture, 2026-11-29
+
+- Present pixel-addressed Gray-code patterns on a selected display and automatically capture one settled frame from a selected AVFoundation camera per confirmed Metal presentation.
+- Save the complete PNG series, relative timing records and decoded map. Cancel incomplete scans with Escape and stop on display or camera interruption.
+
 ## 0.1.0-alpha.24 — OBJ lighting and structured-light scanning, 2026-11-29
 
 - Light a live OBJ with an ambient term and one directional Lambert light. Preserve authored normals and use geometric normals for missing corners. Schema 19 stores the lighting settings and normals.

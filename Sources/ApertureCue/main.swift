@@ -16,6 +16,20 @@ if CommandLine.arguments.contains("--depth-image-test") { exit(DepthImageSelfTes
 if CommandLine.arguments.dropFirst().first == "--camera-calibration-test" { exit(CameraCalibrationSelfTest.run()) }
 if CommandLine.arguments.dropFirst().first == "--live-obj-test" { exit(LiveOBJSelfTest.run()) }
 if CommandLine.arguments.dropFirst().first == "--structured-light-test" { exit(StructuredLightSelfTest.run()) }
+if CommandLine.arguments.dropFirst().first == "--structured-light-live-test" {
+    Task { @MainActor in exit(await StructuredLightLiveTest.run()) }
+    RunLoop.main.run()
+    exit(1)
+}
+if CommandLine.arguments.dropFirst().first == "--structured-light-presenter-test" {
+    let application = NSApplication.shared
+    application.setActivationPolicy(.regular)
+    let reportRoot = CommandLine.arguments.dropFirst(2).first.map { URL(fileURLWithPath: $0, isDirectory: true) }
+    let host = StructuredLightPresentationTestHost(reportRoot: reportRoot)
+    application.delegate = host
+    withExtendedLifetime(host) { application.run() }
+    exit(1)
+}
 if CommandLine.arguments.dropFirst().first == "--generate-structured-light-captures" {
     guard CommandLine.arguments.count == 3 else { fputs("Provide an existing destination folder.\n", stderr); exit(2) }
     do {
