@@ -1,0 +1,17 @@
+{
+  "dateLocal": "2026-11-29 Europe/Moscow",
+  "build": "ApertureCue-macOS-arm64.zip, freshly extracted",
+  "executableSHA256": "af0e931e7847f1392ed18e8bd7930a616b18cda13196cb5c17b8498022eb8ad9",
+  "fixture": "Original built-in demo and Examples/LiveOBJ/Crossing.obj from the extracted archive",
+  "steps": [
+    "Selected File → Import live OBJ… and opened Crossing.obj in the system picker",
+    "Opened Live OBJ settings and verified the two-triangle model and initial 60-degree camera field",
+    "Set Vertical FOV to 45 degrees and clicked Apply",
+    "Reopened Live OBJ settings and saw 45.0 degrees",
+    "Ran Edit → Undo, reopened settings and saw the original 60.0 degrees",
+    "Quit the isolated demo and discarded the unsaved test changes"
+  ],
+  "passed": true,
+  "hardwareVerification": false,
+  "sourceCommit": "8bc887b64984f9e03bad283faee179ecf3e2f3a1"
+}

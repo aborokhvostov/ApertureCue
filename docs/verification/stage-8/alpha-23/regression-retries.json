@@ -1,0 +1,20 @@
+{
+  "production/editor-test": {
+    "initialRun": {
+      "mode": "editor-test",
+      "exitCode": 1,
+      "elapsedSeconds": 26.324,
+      "startedAt": "2026-11-29T18:58:51+00:00",
+      "executableSHA256": "af0e931e7847f1392ed18e8bd7930a616b18cda13196cb5c17b8498022eb8ad9"
+    },
+    "failure": "Decoded movie did not continue after selective GO",
+    "retry": {
+      "mode": "editor-test",
+      "exitCode": 0,
+      "elapsedSeconds": 145.36,
+      "startedAt": "2026-11-29T19:00:24+00:00",
+      "executableSHA256": "af0e931e7847f1392ed18e8bd7930a616b18cda13196cb5c17b8498022eb8ad9",
+      "checkCount": 91
+    }
+  }
+}

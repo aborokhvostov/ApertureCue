@@ -347,3 +347,11 @@ Alpha 22 was published on 29 November 2026 Europe/Moscow from `75233324f758180a2
 The 50-entry macOS 13+ Apple Silicon ZIP is 3,500,215 bytes. Its SHA-256 is `c13ba8fa20d3c58fd1a0492facc66a81c653974b0a13c21401d889dec5115000`. The archive passed CRC, path and ad hoc signature checks. App files, original demos and calibration files matched the local bundle and source bytes. GitHub confirmed the source tag and the sizes and digests of the ZIP and checksum manifest. [Archive evidence](stage-8/alpha-22/archive.json) · [Publication evidence](stage-8/alpha-22/release.json)
 
 Calibration, composition and depth-image tests passed from a fresh extraction. An interactive run verified both file pickers, error preview, import of six editable patches and Undo. [Native checks](stage-8/alpha-22/native.json) · [Interactive check](stage-8/alpha-22/manual.json)
+
+## Alpha 23
+
+Alpha 23 was published on 29 November 2026 Europe/Moscow from `8bc887b64984f9e03bad283faee179ecf3e2f3a1`. Each macOS and Linux CI job passed 227 XCTest. macOS CI built the SwiftPM release and the signed native bundle and uploaded its development archive. [Release](https://github.com/aborokhvostov/ApertureCue/releases/tag/v0.1.0-alpha.23) · [CI](stage-8/alpha-23/ci.json)
+
+The 52-entry macOS 13+ Apple Silicon ZIP is 3,522,640 bytes. Its SHA-256 is `82822d869e95778595b495269a083ce4168cf2b3bb7bf86bec683066ae1bf215`. The archive passed CRC, path and ad hoc signature checks. App files, original demos and both OBJ exercises matched the local bundle and original source bytes. GitHub confirmed the source tag and the sizes and digests of the ZIP and checksum manifest. [Archive evidence](stage-8/alpha-23/archive.json) · [Publication evidence](stage-8/alpha-23/release.json)
+
+Live OBJ, camera calibration and composition passed from a fresh extraction. An interactive run verified the OBJ picker, camera settings, Apply and Undo. [Native checks](stage-8/alpha-23/native.json) · [Interactive check](stage-8/alpha-23/manual.json)

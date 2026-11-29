@@ -48,7 +48,7 @@ calibrated OBJ projection as editable surfaces. [Workflow and example](docs/came
 
 **File → Import live OBJ…** embeds a mesh in the project and renders it through a Metal depth buffer. Set its camera, media texture and output in **Live OBJ settings…**. [Live OBJ workflow](docs/live-obj.md)
 
-[Download the Apple Silicon development build (alpha 22)](https://github.com/aborokhvostov/ApertureCue/releases/tag/v0.1.0-alpha.22). The archive includes the original calibration files, external-video demo and earlier examples. The app uses ad hoc signing without notarization. [Archive verification and checksum](docs/verification/distribution.md#alpha-22)
+[Download the Apple Silicon development build (alpha 23)](https://github.com/aborokhvostov/ApertureCue/releases/tag/v0.1.0-alpha.23). The archive includes the live OBJ exercise, calibration files and original demos. The app uses ad hoc signing without notarization. [Archive verification and checksum](docs/verification/distribution.md#alpha-23)
 
 Alpha 20 passed 215 XCTest each on macOS and Linux. The optimized app passed 29 modes, with 10 repeated from the ZIP and a separate Syphon interoperability test. [GitHub Actions](https://github.com/aborokhvostov/ApertureCue/actions/runs/45968409998) · [Stage 7 evidence](docs/stage-7-completion.md)
 
