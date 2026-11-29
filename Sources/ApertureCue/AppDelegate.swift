@@ -63,6 +63,7 @@ import MappingCore
         file.addItem(item("Save As…", #selector(EditorController.saveAs), "S")); file.addItem(.separator())
         file.addItem(item("Import Media…", #selector(EditorController.importMedia), "i")); file.addItem(item("Import Image Sequence…", #selector(EditorController.importSequence), "")); file.addItem(item("Export PNG…", #selector(EditorController.exportPNG), "e"))
         file.addItem(item("Import projected OBJ…", #selector(EditorController.importOBJ), ""))
+        file.addItem(item("Import calibrated OBJ…", #selector(EditorController.importCalibratedOBJ), ""))
         file.addItem(item("Collect portable project…", #selector(EditorController.collectProject), ""))
         let edit = NSMenu(); edit.addItem(item("Undo", #selector(EditorController.undoEdit), "z")); edit.addItem(item("Redo", #selector(EditorController.redoEdit), "Z"))
         edit.addItem(.separator()); edit.addItem(item("Cut", #selector(NSText.cut(_:)), "x", target: nil)); edit.items.last?.target = nil
@@ -112,6 +113,7 @@ import MappingCore
     var resolvedBaseSurfaces: [Surface] = []
     var renderError = ""
     var editError = ""
+    var objProjectionRequest: UUID?
     var dirty = false
     let history = EditHistory()
     let showRuntime = ShowRuntime()

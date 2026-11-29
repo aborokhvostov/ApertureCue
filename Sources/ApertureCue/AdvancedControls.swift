@@ -21,37 +21,17 @@ extension EditorController {
         }
     }
     @objc func importOBJ() {
-        let panel = NSOpenPanel(); panel.allowedContentTypes = [.init(filenameExtension:"obj") ?? .plainText]
-        guard panel.runModal() == .OK,let url = panel.url else { return }
+        let generation = documentGeneration
+        guard let url = chooseOBJFile() else { return }
         let alert = NSAlert(); alert.messageText = "Project OBJ into editable patches"
         alert.informativeText = "Bake a pinhole view into 2D quad patches. Each triangle becomes 3 patches. Camera looks at the origin. Materials and depth-buffer rendering are not imported."
         let z = ActionField("3",action:{_ in}),fov = ActionField("60",action:{_ in})
         let controls = stack([label("Camera Z / vertical field of view (degrees)"),stack([z,fov],vertical:false)]); controls.frame = NSRect(x:0,y:0,width:370,height:60)
         z.widthAnchor.constraint(equalToConstant:170).isActive = true; fov.widthAnchor.constraint(equalToConstant:170).isActive = true
         alert.accessoryView = controls; alert.addButton(withTitle:"Import patches"); alert.addButton(withTitle:"Cancel")
-        guard alert.runModal() == .alertFirstButtonReturn,let cameraZ = Double(z.stringValue),let angle = Double(fov.stringValue) else { return }
-        let generation = documentGeneration, mediaID = selectedIndex.flatMap { project.surfaces[$0].mediaID }
-        workMessage = "Projecting OBJ…"
-        DispatchQueue.global(qos:.userInitiated).async { [weak self] in
-            let result:Result<[Surface],Error> = Result {
-                let attrs = try FileManager.default.attributesOfItem(atPath:url.path)
-                guard (attrs[.size] as? NSNumber)?.intValue ?? 0 <= 16*1024*1024 else { throw SystemFailure(message:"OBJ file exceeds 16 MiB") }
-                let source = try String(contentsOf:url,encoding:.utf8)
-                let mesh = try OBJMesh.parse(source)
-                let camera = Camera3D(position:Point3(0,0,cameraZ),verticalFOV:angle)
-                let patches = try mesh.projectedSurfaces(camera:camera,mediaID:mediaID)
-                guard !patches.isEmpty else { throw SystemFailure(message:"No visible patches. Check camera distance, FOV and mesh scale.") }
-                return patches
-            }
-            DispatchQueue.main.async {
-                guard let self else { return }; self.workMessage = ""
-                guard self.documentGeneration == generation else { return }
-                do {
-                    let patches = try result.get(); var candidate = self.project; candidate.surfaces.append(contentsOf:patches); try ProjectStore.validate(candidate)
-                    self.mutate("Import projected OBJ") { p in p = candidate; self.selectedID = patches.first?.id }
-                } catch { self.showError(error) }
-            }
-        }
+        guard alert.runModal() == .alertFirstButtonReturn, documentGeneration == generation,
+              let cameraZ = Double(z.stringValue), let angle = Double(fov.stringValue) else { return }
+        startOBJProjection(file: url, projection: .manual(Camera3D(position: Point3(0, 0, cameraZ), verticalFOV: angle)))
     }
     func addCamera() {
         switch AVCaptureDevice.authorizationStatus(for:.video) {

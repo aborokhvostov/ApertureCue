@@ -205,6 +205,14 @@ extension OBJMesh {
     /// This is painter ordering, not a depth-buffered 3D scene: intersecting triangles need splitting.
     public func projectedSurfaces(camera:Camera3D,mediaID:UUID?=nil) throws -> [Surface] {
         try camera.validate()
+        return try projectedSurfaces(mediaID:mediaID, project:camera.project)
+    }
+
+    public func projectedSurfaces(camera:CalibratedCamera,mediaID:UUID?=nil) throws -> [Surface] {
+        try projectedSurfaces(mediaID:mediaID, project:camera.project)
+    }
+
+    private func projectedSurfaces(mediaID:UUID?, project:(Point3) throws -> ProjectedPoint?) throws -> [Surface] {
         guard !indices.isEmpty,indices.count%3 == 0,indices.count/3 <= 1365,
               indices.allSatisfy({ Int($0)<vertices.count }),
               vertices.allSatisfy({ $0.position.isFinite && ($0.uv == nil || ($0.uv!.x.isFinite && $0.uv!.y.isFinite)) }) else { throw Scene3DError.invalid("projection requires valid mesh indices and at most 1365 triangles") }
@@ -212,7 +220,7 @@ extension OBJMesh {
         var triangles:[Triangle]=[]
         for index in stride(from:0,to:indices.count,by:3) {
             let corners=(0..<3).map { vertices[Int(indices[index+$0])] }
-            let projections=try corners.map { try camera.project($0.position) }
+            let projections=try corners.map { try project($0.position) }
             guard projections.allSatisfy({ $0 != nil }) else { continue }
             triangles.append(Triangle(index:index/3,corners:corners,depth:projections.reduce(0) { $0+$1!.depth }/3))
         }
@@ -231,7 +239,7 @@ extension OBJMesh {
                 let next=(corner+1)%3,previous=(corner+2)%3
                 let physical=[positions[corner],midpoint3(positions[corner],positions[next]),center3,midpoint3(positions[previous],positions[corner])]
                 let input=[uv[corner],Point2.interpolate(uv[corner],uv[next],t:0.5),centerUV,Point2.interpolate(uv[previous],uv[corner],t:0.5)]
-                let projected=try physical.map { try camera.project($0) }
+                let projected=try physical.map(project)
                 guard projected.allSatisfy({ $0 != nil }) else { continue }
                 let output=projected.map { Point2($0!.x,$0!.y) }
                 // Edge-on triangles have zero screen area and are invisible.

@@ -43,6 +43,9 @@ The source tree also provides an optional [NDI input helper and test sender](doc
 The helper is built separately against locally supplied NDI 6 headers and uses
 the operator's runtime library. [NDI SDK terms](https://docs.ndi.video/all/developing-with-ndi/sdk/licensing)
 
+The Stage 8 camera fit uses paired 3D landmarks and image pixels to import a
+calibrated OBJ projection as editable surfaces. [Workflow and example](docs/camera-calibration.md)
+
 [Download the Apple Silicon development build (alpha 21)](https://github.com/aborokhvostov/ApertureCue/releases/tag/v0.1.0-alpha.21). The archive includes the original external-video and earlier demo projects. The app uses ad hoc signing without notarization. [Archive verification and checksum](docs/verification/distribution.md#alpha-21)
 
 Alpha 20 passed 215 XCTest each on macOS and Linux. The optimized app passed 29 modes, with 10 repeated from the ZIP and a separate Syphon interoperability test. [GitHub Actions](https://github.com/aborokhvostov/ApertureCue/actions/runs/45968409998) · [Stage 7 evidence](docs/stage-7-completion.md)
@@ -111,6 +114,7 @@ dist/ApertureCue.app/Contents/MacOS/ApertureCue --audio-test
 dist/ApertureCue.app/Contents/MacOS/ApertureCue --durability-test
 dist/ApertureCue.app/Contents/MacOS/ApertureCue --self-test
 dist/ApertureCue.app/Contents/MacOS/ApertureCue --composition-test
+dist/ApertureCue.app/Contents/MacOS/ApertureCue --camera-calibration-test
 dist/ApertureCue.app/Contents/MacOS/ApertureCue --live-composition-test
 dist/ApertureCue.app/Contents/MacOS/ApertureCue --live-editor-test
 dist/ApertureCue.app/Contents/MacOS/ApertureCue --protocol-loopback

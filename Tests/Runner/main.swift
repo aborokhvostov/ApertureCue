@@ -38,6 +38,11 @@ runCase("OBJ.invalid rejection", Scene3DTests.self) { try $0.testOBJInvalidIndic
 runCase("Camera.projection clipping", Scene3DTests.self) { try $0.testCameraProjectionClippingAndOrientation() }
 runCase("OBJ.projection perspective UV", Scene3DTests.self) { try $0.testProjectionBakeUsesPerspectivePhysicalMidpointsAndUVs() }
 runCase("OBJ.projection depth clipping", Scene3DTests.self) { try $0.testProjectionBakeConcaveFaceDepthSortAndClipping() }
+runCase("Camera calibration.off-axis camera", CameraCalibrationTests.self) { try $0.testFitsIndependentOffAxisCameraAndChecksHeldOutPoints() }
+runCase("Camera calibration.OBJ bake", CameraCalibrationTests.self) { try $0.testCalibratedBakeKeepsPerspectiveUVAndProjectValidity() }
+runCase("Camera calibration.noise and translation", CameraCalibrationTests.self) { try $0.testToleratesSmallImageNoiseAndLargeModelTranslation() }
+runCase("Camera calibration.input rejection", CameraCalibrationTests.self) { try $0.testRejectsInvalidDimensionsLandmarkCountDuplicatesAndRange() }
+runCase("Camera calibration.coplanarity and residual", CameraCalibrationTests.self) { try $0.testRejectsCoplanarLandmarksAndLargeResidual() }
 runCase("Collect.independent media copy", CollectTests.self) { try $0.testCollectedProjectSurvivesOriginalDeletionAndDuplicateNames() }
 runCase("Collect.rollback no overwrite", CollectTests.self) { try $0.testMissingMediaRollsBackAndExistingDestinationIsUntouched() }
 runCase("Collect.camera symlink", CollectTests.self) { try $0.testCameraIdentitiesAndSymlinkMediaRemainPortable() }

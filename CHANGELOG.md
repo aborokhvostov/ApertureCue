@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0-alpha.22 — Landmark camera calibration, 2026-11-29
+
+- Fit an OBJ projection from 3D-to-image landmarks and review its RMS and maximum pixel errors before import.
+- Save fitted geometry as editable project surfaces and import it as one undoable transaction.
+- Ship an original model and landmark example for the calibrated import workflow.
+
 ## 0.1.0-alpha.21 — External output, depth images and show controls, 2026-11-28
 
 - Publish a selected logical output over Syphon using the independently built helper.
