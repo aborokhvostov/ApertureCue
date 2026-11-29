@@ -1,0 +1,18 @@
+{
+  "archive": "ApertureCue-macOS-arm64.zip",
+  "sizeBytes": 3699291,
+  "sha256": "7ce1589bf0b8d82173aed8f1f66ea4cf820fa722590d934967a95472bed60b20",
+  "entryCount": 52,
+  "crcPassed": true,
+  "safeUniquePaths": true,
+  "signaturePassed": true,
+  "deploymentTarget": "macOS 13.0",
+  "optionalSDKDependencyFree": true,
+  "executableModePassed": true,
+  "appAndDemoMatch": true,
+  "calibrationFixturesMatch": true,
+  "liveOBJFixtureMatches": true,
+  "executableSHA256": "03da254627f250215eaa1ea310a06308fdfddd693703871a5041d489dd8a87b7",
+  "coreLibrarySHA256": "a3df77030820ecd4b87294080e01001723556f5bf473d9dc4a085d0ecc754bb2",
+  "sourceCommit": "4bf24a54ae35b498b3c5447738f2fded4f45f5e7"
+}

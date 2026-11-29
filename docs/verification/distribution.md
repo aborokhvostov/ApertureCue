@@ -363,3 +363,11 @@ Alpha 24 was published on 29 November 2026 Europe/Moscow from `2c647cd87c9856703
 The 52-entry macOS 13+ Apple Silicon ZIP is 3,599,132 bytes. Its SHA-256 is `dfe57d6bf034fb79fa67d1b13db0d99840880521f2f1c491921f9fef8f8b28c4`. CRC, safe paths, app signature and source fixture byte checks passed. The public tag and both asset sizes and digests matched. [Archive evidence](stage-8/alpha-24/archive.json) · [Publication evidence](stage-8/alpha-24/release.json)
 
 Live OBJ, structured-light PNG and camera calibration tests passed from a fresh extraction. Separate diagnostic-app interaction verified lighting, Undo, pattern export and capture decoding. One local file-adapter round trip reproduced every pixel in a 46-frame synthetic Full HD sequence. [Native checks](stage-8/alpha-24/native.json) · [Interactive check](stage-8/alpha-24/manual.json) · [Full HD PNG run](stage-8/alpha-24/full-hd-png.json)
+
+## Alpha 25
+
+Alpha 25 was published on 29 November 2026 Europe/Moscow from `4bf24a54ae35b498b3c5447738f2fded4f45f5e7`. Each macOS and Linux CI job passed 242 XCTest. The macOS job built the SwiftPM release, signed the native bundle and uploaded its development archive. [Release](https://github.com/aborokhvostov/ApertureCue/releases/tag/v0.1.0-alpha.25) · [Exact-source CI](stage-8/alpha-25/ci.json)
+
+The 52-entry macOS 13+ Apple Silicon ZIP is 3,699,291 bytes. Its SHA-256 is `7ce1589bf0b8d82173aed8f1f66ea4cf820fa722590d934967a95472bed60b20`. CRC, safe paths, app signature and original fixture bytes passed. GitHub confirmed the source tag and both asset sizes and digests. [Archive evidence](stage-8/alpha-25/archive.json) · [Publication evidence](stage-8/alpha-25/release.json)
+
+The automatic scanner with synthetic inputs, offline PNG scanner and live OBJ passed from a fresh extraction. A separate foreground test presented two 3420×2224 grayscale Metal drawables from the extracted app and obtained two increasing presentation timestamps. The physical projector and camera were outside those checks. [Native checks](stage-8/alpha-25/native.json) · [Foreground test](stage-8/alpha-25/visible-presenter.json)

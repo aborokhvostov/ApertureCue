@@ -1,0 +1,206 @@
+{
+  "checkCount": 9,
+  "checks": [
+    "Production OBJ import journals one persistent scene and loads a live-only texture",
+    "Each crossing face wins at the closer pixel, independent of triangle ordering",
+    "Metal clips a crossing triangle at the near plane and rejects geometry beyond the far plane",
+    "UVs interpolate through perspective, use the OBJ vertical origin and respect alpha cutout depth",
+    "Logical windows respect routing, global masks and blackout, and export includes the model during input editing",
+    "Save/Open works without the original OBJ, and camera edits reproject the stored geometry with Undo",
+    "Geometric and authored normals control ambient and diffuse texture pixels, with Undo and Redo",
+    "Metal interpolates and normalizes mixed vertex normals and reproduces lighting after project reopen",
+    "A scene-only H.264 texture follows the production show transport and updates the rendered model"
+  ],
+  "elapsedSeconds": 2.22945362504106,
+  "fixtureMedia": "original PNG and 160×96 H.264 MOV at 15 fps",
+  "hardwareVerification": false,
+  "logicalOutputCount": 2,
+  "passed": true,
+  "resolution": [
+    96,
+    96
+  ],
+  "samplesRGBA": {
+    "2D surface outside model": [
+      0,
+      0,
+      255,
+      255
+    ],
+    "ambient from authored normal facing away": [
+      64,
+      0,
+      0,
+      255
+    ],
+    "beyond far plane": [
+      0,
+      0,
+      0,
+      255
+    ],
+    "camera after Undo": [
+      255,
+      0,
+      0,
+      255
+    ],
+    "camera turned away": [
+      0,
+      0,
+      0,
+      255
+    ],
+    "discarded alpha does not write depth": [
+      255,
+      0,
+      0,
+      255
+    ],
+    "export while editing input": [
+      255,
+      0,
+      0,
+      255
+    ],
+    "global mask removes model pixel": [
+      0,
+      0,
+      0,
+      255
+    ],
+    "global mask retains model pixel": [
+      0,
+      255,
+      0,
+      255
+    ],
+    "interpolation near authored normal": [
+      133,
+      0,
+      0,
+      255
+    ],
+    "interpolation near geometric normal": [
+      189,
+      0,
+      0,
+      255
+    ],
+    "Lambert from fallback normal": [
+      191,
+      0,
+      0,
+      255
+    ],
+    "left intersection": [
+      255,
+      0,
+      0,
+      255
+    ],
+    "left with reversed order": [
+      255,
+      0,
+      0,
+      255
+    ],
+    "lighting after Redo": [
+      191,
+      0,
+      0,
+      255
+    ],
+    "matching logical route": [
+      255,
+      0,
+      0,
+      255
+    ],
+    "model over 2D surface": [
+      255,
+      0,
+      0,
+      255
+    ],
+    "movie after seek": [
+      20,
+      230,
+      20,
+      255
+    ],
+    "movie before seek": [
+      227,
+      21,
+      21,
+      255
+    ],
+    "near-plane clipped segment": [
+      0,
+      0,
+      0,
+      255
+    ],
+    "near-plane retained segment": [
+      255,
+      0,
+      0,
+      255
+    ],
+    "OBJ bottom-left UV": [
+      0,
+      0,
+      255,
+      255
+    ],
+    "output blackout": [
+      0,
+      0,
+      0,
+      255
+    ],
+    "outside model": [
+      0,
+      0,
+      0,
+      255
+    ],
+    "perspective texture coordinate": [
+      255,
+      0,
+      0,
+      255
+    ],
+    "reopened scene pixel": [
+      255,
+      0,
+      0,
+      255
+    ],
+    "right intersection": [
+      0,
+      255,
+      0,
+      255
+    ],
+    "right with reversed order": [
+      0,
+      255,
+      0,
+      255
+    ],
+    "unlit texture after Undo": [
+      255,
+      0,
+      0,
+      255
+    ],
+    "unmatched logical route": [
+      0,
+      0,
+      0,
+      255
+    ]
+  },
+  "timestampUTC": "2026-11-29T20:15:03Z"
+}

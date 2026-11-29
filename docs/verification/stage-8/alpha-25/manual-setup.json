@@ -1,0 +1,14 @@
+{
+  "dateLocal": "2026-11-29 Europe/Moscow",
+  "build": "Local diagnostic editor",
+  "executableSHA256": "dd1ba6bd8c32f2b672d2e4bc15e7c79f489eb6f95a973e4cd5f643c1941c21d5",
+  "fixture": "Original built-in project. Setup and cancel only.",
+  "steps": [
+    "Opened File → Structured light scanner → Automatic capture…",
+    "Observed explicit projector and camera selectors and the default 250 ms settling field",
+    "Cancelled setup and returned to the unchanged two-surface demo"
+  ],
+  "physicalCaptureStarted": false,
+  "hardwareVerification": false,
+  "passed": true
+}

@@ -1,0 +1,29 @@
+{
+  "cameraResolution": [
+    7,
+    4
+  ],
+  "checkCount": 4,
+  "checks": [
+    "Numbered PNG export and manifest round-trip every projector pixel without axis inversion",
+    "PNG decoding reproduces the synthetic nonidentity camera map and classifies three invalid rays",
+    "Coverage and coordinate previews match the camera shape, and repeated decode preserves previous maps",
+    "A malformed capture fails with a diagnostic and leaves no partial output"
+  ],
+  "counts": {
+    "inconsistentPair": 1,
+    "lowPairContrast": 1,
+    "outOfRange": 0,
+    "shadow": 1,
+    "valid": 25
+  },
+  "elapsedSeconds": 0.05169783334713429,
+  "frameCount": 16,
+  "hardwareVerification": false,
+  "passed": true,
+  "projectorResolution": [
+    11,
+    7
+  ],
+  "timestampUTC": "2026-11-29T20:15:01Z"
+}

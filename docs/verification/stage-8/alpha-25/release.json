@@ -1,0 +1,24 @@
+{
+  "tag": "v0.1.0-alpha.25",
+  "sourceCommit": "4bf24a54ae35b498b3c5447738f2fded4f45f5e7",
+  "url": "https://github.com/aborokhvostov/ApertureCue/releases/tag/v0.1.0-alpha.25",
+  "prerelease": true,
+  "draft": false,
+  "publishedAt": "2026-11-29T20:18:34Z",
+  "assets": [
+    {
+      "name": "ApertureCue-macOS-arm64.zip",
+      "sizeBytes": 3699291,
+      "sha256": "7ce1589bf0b8d82173aed8f1f66ea4cf820fa722590d934967a95472bed60b20",
+      "state": "uploaded",
+      "downloadURL": "https://github.com/aborokhvostov/ApertureCue/releases/download/v0.1.0-alpha.25/ApertureCue-macOS-arm64.zip"
+    },
+    {
+      "name": "SHA256SUMS",
+      "sizeBytes": 94,
+      "sha256": "fd0f173888c84448528f4660d14a4d673ec83a4e1c82f3a87446304719daa131",
+      "state": "uploaded",
+      "downloadURL": "https://github.com/aborokhvostov/ApertureCue/releases/download/v0.1.0-alpha.25/SHA256SUMS"
+    }
+  ]
+}

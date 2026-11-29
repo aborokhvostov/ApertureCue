@@ -1,0 +1,19 @@
+{
+  "checkCount": 4,
+  "checks": [
+    "Software-timestamped automatic acquisition saves each frame before advancing and emits the expected nonidentity map",
+    "Timing JSON records presentation, eligibility cutoff and accepted camera timestamp for every PNG",
+    "A stale second sample stops presentation, invokes cleanup once and removes the staged capture",
+    "Cancellation while the camera is waiting stops the session without publishing files"
+  ],
+  "elapsedSeconds": 0.06031029170844704,
+  "hardwareVerification": false,
+  "metrics": {
+    "matchedCameraPixels": 12,
+    "patterns": 12,
+    "simulatedAdditionalFrameDelaySeconds": 0.13,
+    "simulatedSettlingSeconds": 0.25
+  },
+  "passed": true,
+  "timestampUTC": "2026-11-29T20:15:01Z"
+}

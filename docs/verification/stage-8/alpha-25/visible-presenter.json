@@ -1,0 +1,21 @@
+{
+  "checkCount": 1,
+  "checks": [
+    "Pixel-sized Metal window presented two grayscale rasters with increasing drawable timestamps and closed cleanly"
+  ],
+  "elapsedSeconds": 0.816139875096269,
+  "hardwareVerification": false,
+  "metrics": {
+    "displayRaster": [
+      3420,
+      2224
+    ],
+    "displayTimestampDeltaSeconds": 0.16666558326687664,
+    "scope": "Two visible application drawables; no camera, optical sensor or physical projector"
+  },
+  "passed": true,
+  "timestampUTC": "2026-11-29T20:17:49Z",
+  "sourceCommit": "4bf24a54ae35b498b3c5447738f2fded4f45f5e7",
+  "build": "ApertureCue-macOS-arm64.zip, freshly extracted",
+  "executableSHA256": "03da254627f250215eaa1ea310a06308fdfddd693703871a5041d489dd8a87b7"
+}
