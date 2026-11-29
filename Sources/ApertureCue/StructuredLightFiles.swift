@@ -143,21 +143,26 @@ enum StructuredLightFiles {
         }
         guard rendered else { throw SystemFailure(message: "Could not read PNG capture pixels.") }
         var gray = Data(count: count)
-        let opaque = gray.withUnsafeMutableBytes { targetRaw -> Bool in
-            rgba.withUnsafeBytes { sourceRaw -> Bool in
-                let target = targetRaw.bindMemory(to: UInt8.self)
-                let pixels = sourceRaw.bindMemory(to: UInt8.self)
-                for i in 0..<count {
-                    let p = i * 4
-                    guard pixels[p + 3] == 255 else { return false }
-                    let r = Int(pixels[p]), g = Int(pixels[p + 1]), b = Int(pixels[p + 2])
-                    target[i] = UInt8((77 * r + 150 * g + 29 * b + 128) >> 8)
-                }
-                return true
+        let opaque = gray.withUnsafeMutableBytes { (target: UnsafeMutableRawBufferPointer) in
+            rgba.withUnsafeBytes { (source: UnsafeRawBufferPointer) in
+                opaqueLuma(source.bindMemory(to: UInt8.self), into: target.bindMemory(to: UInt8.self))
             }
         }
         guard opaque else { throw SystemFailure(message: "Capture PNGs must be opaque.") }
         return gray
+    }
+
+    private static func opaqueLuma(_ rgba: UnsafeBufferPointer<UInt8>, into gray: UnsafeMutableBufferPointer<UInt8>) -> Bool {
+        for index in gray.indices {
+            let source = index * 4
+            guard rgba[source + 3] == 255 else { return false }
+            let red = 77 * Int(rgba[source])
+            let green = 150 * Int(rgba[source + 1])
+            let blue = 29 * Int(rgba[source + 2])
+            let weighted = red + green + blue + 128
+            gray[index] = UInt8(weighted / 256)
+        }
+        return true
     }
 
     static func writePNG(_ bytes: Data, width: Int, height: Int, components: Int, to url: URL) throws {
