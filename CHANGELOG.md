@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0-alpha.24 — OBJ lighting and structured-light scanning, 2026-11-29
+
+- Light a live OBJ with an ambient term and one directional Lambert light. Preserve authored normals and use geometric normals for missing corners. Schema 19 stores the lighting settings and normals.
+- Export ordered Gray-code PNG patterns and decode captured PNGs into a camera-to-projector correspondence map, a coverage mask, and a color-coded preview.
+
 ## 0.1.0-alpha.23 — Live OBJ rendering, 2026-11-29
 
 - Import an embedded OBJ model with a fitted starting view. Edit the camera, choose a media texture and route the model to a logical output.

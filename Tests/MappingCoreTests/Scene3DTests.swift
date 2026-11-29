@@ -25,6 +25,40 @@ final class Scene3DTests:XCTestCase {
         XCTAssertTrue(originUVs.contains(Point2(0,0))); XCTAssertTrue(originUVs.contains(Point2(0.5,0.5)))
         XCTAssertTrue(mesh.indices.allSatisfy { Int($0)<mesh.vertices.count })
     }
+
+    func testAuthoredNormalsRetainHardSeamsAndMixedCorners() throws {
+        let source = """
+        v 0 0 0
+        v 1 0 0
+        v 0 1 0
+        vt 0 0
+        vt 1 0
+        vt 0 1
+        vn 0 0 4
+        vn 0 -3 0
+        vn 0 0 0
+        f 1/1/1 2/2/1 3/3/1
+        f -3/-3/-2 -2/-2/-2 -1/-1/-2
+        f 1/1/3 2/2 3//1
+        """
+        let mesh = try OBJMesh.parse(source)
+        let triangles = mesh.indices.map { mesh.vertices[Int($0)] }
+        XCTAssertEqual(triangles.map(\.normal), [Point3(0, 0, 1), Point3(0, 0, 1), Point3(0, 0, 1),
+                                                  Point3(0, -1, 0), Point3(0, -1, 0), Point3(0, -1, 0),
+                                                  nil, nil, Point3(0, 0, 1)])
+        XCTAssertEqual(triangles[0].position, triangles[3].position)
+        XCTAssertEqual(triangles[0].uv, triangles[3].uv)
+        XCTAssertTrue(mesh.indices[0] != mesh.indices[3])
+        XCTAssertNil(triangles[8].uv)
+        XCTAssertThrowsError(try OBJMesh.parse(source + "\nf 1//-4 2//1 3//1"))
+
+        let unlit = OBJMesh(vertices: mesh.vertices.map { OBJVertex(position: $0.position, uv: $0.uv) }, indices: mesh.indices)
+        let baked = try mesh.projectedSurfaces(camera: Camera3D())
+        let expected = try unlit.projectedSurfaces(camera: Camera3D())
+        XCTAssertEqual(baked.map(\.input), expected.map(\.input))
+        XCTAssertEqual(baked.map(\.output), expected.map(\.output))
+    }
+
     func testOBJConcaveTriangulationAreaAndReversedWinding() throws {
         let vertices="""
         v 0 0 0

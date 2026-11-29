@@ -33,6 +33,7 @@ runCase("Timeline.color validation", TimelineTests.self) { try $0.testTimelineCo
 runCase("Fixture.project validation", TimelineTests.self) { try $0.testProjectRejectsFixtureOverlapBeforeSampling() }
 runCase("Timeline.dormant cue target", TimelineTests.self) { try $0.testDormantTimelineTargetRetainedByCueCanBeSaved() }
 runCase("OBJ.indices texture seams", Scene3DTests.self) { try $0.testOBJNegativeIndicesTextureSeamsAndNormals() }
+runCase("OBJ.authored normal seams and mixed corners", Scene3DTests.self) { try $0.testAuthoredNormalsRetainHardSeamsAndMixedCorners() }
 runCase("OBJ.concave triangulation", Scene3DTests.self) { try $0.testOBJConcaveTriangulationAreaAndReversedWinding() }
 runCase("OBJ.invalid rejection", Scene3DTests.self) { try $0.testOBJInvalidIndicesDegeneracyAndUnsupportedGeometry() }
 runCase("Camera.projection clipping", Scene3DTests.self) { try $0.testCameraProjectionClippingAndOrientation() }
@@ -47,6 +48,9 @@ runCase("Live OBJ.initial camera and translated geometry", LiveOBJSceneTests.sel
 runCase("Live OBJ.invalid geometry and camera budgets", LiveOBJSceneTests.self) { try $0.testRejectsMalformedSceneMeshCameraAndBudgets() }
 runCase("Live OBJ.media and output references", LiveOBJSceneTests.self) { try $0.testValidatesVisualMediaAndOutputLinks() }
 runCase("Live OBJ.legacy migration", LiveOBJSceneTests.self) { try $0.testSchemaSeventeenIgnoresAnUnrecognizedSceneField() }
+runCase("Live OBJ.schema 18 unlit migration", LiveOBJSceneTests.self) { try $0.testSchemaEighteenPreservesEmbeddedSceneAndIgnoresUndefinedLighting() }
+runCase("Live OBJ.lighting and authored normal validation", LiveOBJSceneTests.self) { try $0.testRejectsInvalidLightingAndVertexNormalDirections() }
+runCase("Live OBJ.dense lit geometry save", LiveOBJSceneTests.self) { try $0.testDenseAuthoredNormalsSaveWithinBoundedCompactProject() }
 runCase("Live OBJ.history save recovery and collect", LiveOBJSceneTests.self) { try $0.testEmbeddedGeometrySurvivesHistorySaveRecoveryAndCollect() }
 runCase("Collect.independent media copy", CollectTests.self) { try $0.testCollectedProjectSurvivesOriginalDeletionAndDuplicateNames() }
 runCase("Collect.rollback no overwrite", CollectTests.self) { try $0.testMissingMediaRollsBackAndExistingDestinationIsUntouched() }
@@ -230,4 +234,9 @@ runCase("AbletonLinkCueTests.testQueuesStrictNextBoundaryAndRecallsOneTime", Abl
 runCase("AbletonLinkCueTests.testCancelsOnSignalLossDiscontinuityAndLateCrossing", AbletonLinkCueTests.self) { try $0.testCancelsOnSignalLossDiscontinuityAndLateCrossing() }
 runCase("AbletonLinkCueTests.testTransportFollowsOneQuantizedStartAndScheduledPause", AbletonLinkCueTests.self) { $0.testTransportFollowsOneQuantizedStartAndScheduledPause() }
 runCase("AbletonLinkCueTests.testTransportIgnoresExistingStateAndClearsPendingAcrossLoss", AbletonLinkCueTests.self) { $0.testTransportIgnoresExistingStateAndClearsPendingAcrossLoss() }
+runCase("StructuredLightTests.testPatternOrderAndExactComplementPixels", StructuredLightTests.self) { try $0.testPatternOrderAndExactComplementPixels() }
+runCase("StructuredLightTests.testDecodesIndependentWarpWithAlbedoAndOffset", StructuredLightTests.self) { try $0.testDecodesIndependentWarpWithAlbedoAndOffset() }
+runCase("StructuredLightTests.testRejectsShadowContrastInconsistencyAndUnusedCodes", StructuredLightTests.self) { try $0.testRejectsShadowContrastInconsistencyAndUnusedCodes() }
+runCase("StructuredLightTests.testSingleProjectorPixelAndCaptureBudget", StructuredLightTests.self) { try $0.testSingleProjectorPixelAndCaptureBudget() }
+runCase("StructuredLightTests.testRejectsMalformedCapturesAndPlan", StructuredLightTests.self) { try $0.testRejectsMalformedCapturesAndPlan() }
 exit(finishTests())

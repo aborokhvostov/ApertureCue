@@ -155,6 +155,8 @@ import MappingCore
             try expect(frame(editor.renderer), at: left, red, "camera after Undo", samples: &samples)
             checks.append("Save/Open works without the original OBJ, and camera edits reproject the stored geometry with Undo")
 
+            try verifyLighting(editor, scene: scene, folder: folder, redUV: redUV, checks: &checks, samples: &samples)
+
             let clip = folder.appendingPathComponent("Original time colors.mov")
             try MontageSelfTest.makeMovie(at: clip, fps: 15)
             let movie = MediaAsset(name: "Original H.264", path: clip.path, kind: "video", volume: 0)
@@ -197,6 +199,66 @@ import MappingCore
     private static func triangle(depths: [Double], uv: [Point2]) -> [OBJVertex] {
         let plane = [Point2(-0.75, -0.65), Point2(0.75, -0.65), Point2(0, 0.8)]
         return plane.indices.map { i in OBJVertex(position: Point3(plane[i].x * depths[i], plane[i].y * depths[i], -depths[i]), uv: uv[i]) }
+    }
+
+    private static func verifyLighting(_ editor: EditorController, scene: LiveOBJScene, folder: URL, redUV: Point2,
+                                       checks: inout [String], samples: inout [String: [UInt8]]) throws {
+        guard let mediaID = scene.mediaID else { throw Failure(message: "Missing lighting fixture texture") }
+        let flat = triangle(depths: [2, 2, 2], uv: [redUV, redUV, redUV])
+        var lit = scene
+        lit.mesh = madeMesh(flat)
+        try editor.setLiveOBJScene(lit, action: "Use lighting test mesh")
+        var light = lit.lighting
+        light.enabled = true
+        light.direction = Point3(0, 0, 8)
+        light.ambient = 0.25
+        light.diffuse = 0.5
+        try editor.setLiveOBJLighting(light)
+        try expect(frame(editor.renderer), at: center, [191, 0, 0, 255], "Lambert from fallback normal", samples: &samples)
+        editor.undoEdit()
+        try expect(frame(editor.renderer), at: center, red, "unlit texture after Undo", samples: &samples)
+        editor.redoEdit()
+        try expect(frame(editor.renderer), at: center, [191, 0, 0, 255], "lighting after Redo", samples: &samples)
+
+        let authored = """
+        v -1.5 -1.3 -2
+        v 1.5 -1.3 -2
+        v 0 1.6 -2
+        vt 0.125 0.5
+        vn 0 0 -4
+        f 1/1/1 2/1/1 3/1/1
+        """
+        let normalFile = folder.appendingPathComponent("Authored normal.obj")
+        try authored.write(to: normalFile, atomically: true, encoding: .utf8)
+        lit.mesh = try OBJProjection.readMesh(normalFile)
+        lit.lighting = light
+        try editor.setLiveOBJScene(lit, action: "Use authored OBJ normal")
+        try expect(frame(editor.renderer), at: center, [64, 0, 0, 255], "ambient from authored normal facing away", samples: &samples)
+        checks.append("Geometric and authored normals control ambient and diffuse texture pixels, with Undo and Redo")
+
+        var smooth = flat
+        smooth[1].normal = Point3(1, 0, 0)
+        lit.mesh = madeMesh(smooth)
+        try editor.setLiveOBJScene(lit, action: "Use interpolated normals")
+        let image = try frame(editor.renderer)
+        for (pixel, name) in [(SIMD2<Int>(31, 62), "interpolation near geometric normal"),
+                              (SIMD2<Int>(64, 62), "interpolation near authored normal")] {
+            let x = (Double(pixel.x) + 0.5) * 2 / Double(size) - 1
+            let y = 1 - (Double(pixel.y) + 0.5) * 2 / Double(size)
+            let top = (y + 0.65) / 1.45
+            let right = (x + 0.75 * (1 - top)) / 1.5
+            let cosine = (1 - right) / hypot(right, 1 - right)
+            let component = UInt8((255 * (0.25 + 0.5 * cosine)).rounded())
+            try expect(image, at: pixel, [component, 0, 0, 255], name, samples: &samples)
+        }
+        let saved = folder.appendingPathComponent("Lit mesh.aperturecue.json")
+        editor.saveTo(saved)
+        editor.openProject(saved)
+        try require(editor.project.liveOBJScene == lit && !editor.dirty, "Reopened schema lost lighting or normals")
+        try require(wait { editor.media.texture(for: mediaID) != nil }, "Lit texture did not load after reopening")
+        let reopened = try rgba(frame(editor.renderer), at: SIMD2(31, 62))
+        try require(reopened == samples["interpolation near geometric normal"], "Reopened lit mesh did not reproduce its frame")
+        checks.append("Metal interpolates and normalizes mixed vertex normals and reproduces lighting after project reopen")
     }
 
     private static func madeMesh(_ vertices: [OBJVertex]) -> OBJMesh {

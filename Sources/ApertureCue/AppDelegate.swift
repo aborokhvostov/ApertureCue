@@ -66,6 +66,13 @@ import MappingCore
         file.addItem(item("Import calibrated OBJ…", #selector(EditorController.importCalibratedOBJ), ""))
         file.addItem(item("Import live OBJ…", #selector(EditorController.importLiveOBJ), ""))
         file.addItem(item("Live OBJ settings…", #selector(EditorController.configureLiveOBJ), ""))
+        file.addItem(item("Live OBJ lighting…", #selector(EditorController.configureLiveOBJLighting), ""))
+        let scanner = NSMenu(title: "Structured light scanner")
+        scanner.addItem(item("Export patterns…", #selector(EditorController.exportStructuredLightPatterns), ""))
+        scanner.addItem(item("Decode captures…", #selector(EditorController.decodeStructuredLightCaptures), ""))
+        let scannerItem = NSMenuItem(title: "Structured light scanner", action: nil, keyEquivalent: "")
+        scannerItem.submenu = scanner
+        file.addItem(scannerItem)
         file.addItem(item("Collect portable project…", #selector(EditorController.collectProject), ""))
         let edit = NSMenu(); edit.addItem(item("Undo", #selector(EditorController.undoEdit), "z")); edit.addItem(item("Redo", #selector(EditorController.redoEdit), "Z"))
         edit.addItem(.separator()); edit.addItem(item("Cut", #selector(NSText.cut(_:)), "x", target: nil)); edit.items.last?.target = nil

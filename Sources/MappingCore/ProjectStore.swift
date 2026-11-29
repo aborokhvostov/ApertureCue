@@ -176,6 +176,7 @@ public enum ProjectStore {
         }
         if portable.version < 15 { portable.controlMap = ControlMap() }
         if portable.version < 18 { portable.liveOBJScene = nil }
+        else if portable.version < 19 { portable.liveOBJScene = portable.liveOBJScene?.withoutLighting() }
         portable.version = Project.currentVersion
         try validate(portable)
         let base = url.deletingLastPathComponent().standardizedFileURL
@@ -189,7 +190,13 @@ public enum ProjectStore {
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        let data = try encoder.encode(portable)
+        var data = try encoder.encode(portable)
+        if data.count > maximumFileSize, portable.liveOBJScene != nil {
+            // A dense embedded mesh can spend more bytes on indentation than
+            // payload. Preserve the project limit without losing geometry.
+            encoder.outputFormatting.remove(.prettyPrinted)
+            data = try encoder.encode(portable)
+        }
         guard data.count <= maximumFileSize else { throw ProjectError.tooLarge }
         return data
     }
@@ -448,7 +455,7 @@ public enum ProjectStore {
         }
         try MontageProgram.validate(montages:project.version>=7 ? project.montages : [],assets:project.assets,legacy:project.version < 14)
         if project.version >= 18, let scene = project.liveOBJScene {
-            try scene.validate()
+            try (project.version < 19 ? scene.withoutLighting() : scene).validate()
             if let mediaID = scene.mediaID {
                 let hasVisualAsset = project.assets.contains { $0.id == mediaID && $0.kind != "audio" }
                 guard hasVisualAsset || project.montages.contains(where: { $0.id == mediaID }) else {

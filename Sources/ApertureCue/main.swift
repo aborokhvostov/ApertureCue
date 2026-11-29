@@ -15,6 +15,15 @@ if CommandLine.arguments.dropFirst().first == "--syphon-output-test" { exit(Syph
 if CommandLine.arguments.contains("--depth-image-test") { exit(DepthImageSelfTest.run()) }
 if CommandLine.arguments.dropFirst().first == "--camera-calibration-test" { exit(CameraCalibrationSelfTest.run()) }
 if CommandLine.arguments.dropFirst().first == "--live-obj-test" { exit(LiveOBJSelfTest.run()) }
+if CommandLine.arguments.dropFirst().first == "--structured-light-test" { exit(StructuredLightSelfTest.run()) }
+if CommandLine.arguments.dropFirst().first == "--generate-structured-light-captures" {
+    guard CommandLine.arguments.count == 3 else { fputs("Provide an existing destination folder.\n", stderr); exit(2) }
+    do {
+        let parent = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
+        print(try StructuredLightSelfTest.generateFixture(in: parent).path)
+        exit(0)
+    } catch { fputs(error.localizedDescription + "\n", stderr); exit(1) }
+}
 if CommandLine.arguments.contains("--external-video-test") { exit(ExternalVideoSelfTest.run()) }
 if CommandLine.arguments.dropFirst().first == "--external-video-layout-test" { exit(ExternalVideoSelfTest.runLayout()) }
 if CommandLine.arguments.dropFirst().first == "--ndi-loopback-test" { exit(ExternalVideoSelfTest.runNDI(arguments: CommandLine.arguments)) }

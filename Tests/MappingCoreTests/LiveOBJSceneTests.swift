@@ -128,7 +128,7 @@ final class LiveOBJSceneTests: XCTestCase {
         fields["liveOBJScene"] = ["unknown payload"]
         try JSONSerialization.data(withJSONObject: fields).write(to: file)
         let upgraded = try ProjectStore.load(from: file)
-        XCTAssertEqual(upgraded.version, 18)
+        XCTAssertEqual(upgraded.version, Project.currentVersion)
         XCTAssertEqual(upgraded.surfaces, older.surfaces)
         XCTAssertNil(upgraded.liveOBJScene)
         try ProjectStore.save(older, to: file)
@@ -136,6 +136,98 @@ final class LiveOBJSceneTests: XCTestCase {
         fields["version"] = Project.currentVersion
         try JSONSerialization.data(withJSONObject: fields).write(to: file)
         XCTAssertThrowsError(try ProjectStore.load(from: file))
+    }
+
+    func testSchemaEighteenPreservesEmbeddedSceneAndIgnoresUndefinedLighting() throws {
+        let fileManager = FileManager.default
+        let folder = fileManager.temporaryDirectory.appendingPathComponent("OriginalUnlitMigration-" + UUID().uuidString)
+        try fileManager.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? fileManager.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("legacy.aperturecue.json")
+        let output = OutputConfig()
+        let mesh = try OBJMesh.parse(model)
+        let unlit = try LiveOBJScene.framed(name: "Schema 18 fixture", mesh: mesh, outputID: output.id)
+        var currentScene = unlit
+        currentScene.mesh.vertices[0].normal = Point3(0, 0, 1)
+        currentScene.lighting = OBJLighting(enabled: true)
+        let legacy = Project(version: 18, outputs: [output], liveOBJScene: currentScene)
+
+        let encoded = try JSONEncoder().encode(legacy)
+        var fields = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        var payload = try XCTUnwrap(fields["liveOBJScene"] as? [String: Any])
+        var legacyMesh = try XCTUnwrap(payload["mesh"] as? [String: Any])
+        var vertices = try XCTUnwrap(legacyMesh["vertices"] as? [[String: Any]])
+        XCTAssertNil(payload["lighting"])
+        XCTAssertNil(vertices[0]["normal"])
+        vertices[0]["normal"] = "unknown vertex extension"
+        legacyMesh["vertices"] = vertices
+        payload["mesh"] = legacyMesh
+        payload["lighting"] = ["unknown scene extension"]
+        fields["liveOBJScene"] = payload
+        try JSONSerialization.data(withJSONObject: fields).write(to: file)
+        let migrated = try ProjectStore.load(from: file)
+        XCTAssertEqual(migrated.version, Project.currentVersion)
+        XCTAssertEqual(migrated.liveOBJScene, unlit)
+        try ProjectStore.save(legacy, to: file)
+        XCTAssertEqual(try ProjectStore.load(from: file), migrated)
+        fields["version"] = Project.currentVersion
+        try JSONSerialization.data(withJSONObject: fields).write(to: file)
+        XCTAssertThrowsError(try ProjectStore.load(from: file))
+    }
+
+    func testRejectsInvalidLightingAndVertexNormalDirections() throws {
+        let tiny = OBJLighting(enabled: true, direction: Point3(0, -Double.leastNonzeroMagnitude, 0))
+        let large = OBJLighting(enabled: true, direction: Point3(1e9, 1e9, 0))
+        XCTAssertEqual(try tiny.normalizedDirection(), Point3(0, -1, 0))
+        XCTAssertEqual(try large.normalizedDirection().x, 1 / sqrt(2.0), accuracy: 1e-15)
+        let mesh = try OBJMesh.parse(model)
+        var scene = try LiveOBJScene.framed(name: "Lighting validation fixture", mesh: mesh)
+        scene.lighting = large
+        try scene.validate()
+        for direction in [Point3(0, 0, 0), Point3(.infinity, 0, 1), Point3(0, 0, 1e10)] {
+            scene.lighting.direction = direction
+            XCTAssertThrowsError(try scene.validate())
+            scene.lighting = large
+            scene.mesh.vertices[0].normal = direction
+            XCTAssertThrowsError(try scene.validate())
+            scene.mesh = mesh
+        }
+        scene.lighting.ambient = -.leastNonzeroMagnitude
+        XCTAssertThrowsError(try scene.validate())
+        scene.lighting = large
+        scene.lighting.diffuse = 1.0.nextUp
+        XCTAssertThrowsError(try scene.validate())
+        scene.lighting.diffuse = .nan
+        XCTAssertThrowsError(try scene.validate())
+    }
+
+    func testDenseAuthoredNormalsSaveWithinBoundedCompactProject() throws {
+        let fileManager = FileManager.default
+        let folder = fileManager.temporaryDirectory.appendingPathComponent("OriginalDenseLitMesh-" + UUID().uuidString)
+        try fileManager.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? fileManager.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("dense.aperturecue.json")
+        let normal = Point3(0.5643221764599416, -0.6538414491308717, 0.5040011145462286)
+        let triangle = [
+            OBJVertex(position: Point3(-1.6786546082766436, -1.1316200845434437, -0.2168720959012325),
+                      uv: Point2(0.0734439937745355, 0.18999542348755648), normal: normal),
+            OBJVertex(position: Point3(0.6423317759207137, -1.1316200845434437, -0.2168720959012325),
+                      uv: Point2(0.8734439937745355, 0.17329753976026858), normal: normal),
+            OBJVertex(position: Point3(0.9066899132766515, 1.1153589965250124, 0.21213051542829058),
+                      uv: Point2(0.5673639737190163, 0.71355079903596745), normal: normal)
+        ]
+        let vertices = Array(repeating: triangle, count: 16_000).flatMap { $0 }
+        let mesh = OBJMesh(vertices: vertices, indices: vertices.indices.map(UInt32.init))
+        var scene = try LiveOBJScene.framed(name: "Dense authored normals", mesh: mesh)
+        scene.lighting.enabled = true
+        let project = Project(liveOBJScene: scene)
+        let pretty = JSONEncoder()
+        pretty.outputFormatting = [.prettyPrinted]
+        XCTAssertTrue(try pretty.encode(project).count > ProjectStore.maximumFileSize)
+
+        try ProjectStore.save(project, to: file)
+        XCTAssertTrue(try Data(contentsOf: file).count <= ProjectStore.maximumFileSize)
+        XCTAssertEqual(try ProjectStore.load(from: file), project)
     }
 
     func testEmbeddedGeometrySurvivesHistorySaveRecoveryAndCollect() throws {
@@ -165,6 +257,11 @@ final class LiveOBJSceneTests: XCTestCase {
         XCTAssertEqual(try ProjectStore.load(from: document), after)
         var moved = after
         moved.liveOBJScene?.camera.position.x += 0.25
+        moved.liveOBJScene?.lighting = OBJLighting(enabled: true, direction: Point3(-1, 2, 3), ambient: 0.2, diffuse: 0.7)
+        moved.liveOBJScene?.mesh.vertices[0].normal = Point3(0, 0, 1)
+        history.commit(before: after, after: moved, label: "Edit live OBJ lighting")
+        XCTAssertEqual(history.undo(current: moved), after)
+        XCTAssertEqual(history.redo(current: after), moved)
         try ProjectStore.saveRecovery(moved, for: document, baseline: baseline)
         XCTAssertEqual(try ProjectStore.loadRecovery(for: document), moved)
         let copy = try ProjectStore.collect(moved, to: root.appendingPathComponent("portable"))

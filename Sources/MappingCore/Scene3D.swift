@@ -14,6 +14,17 @@ public struct Point3:Codable,Equatable,Sendable {
         guard isFinite,n.isFinite,n > 1e-12 else { throw Scene3DError.invalid("zero or non-finite direction vector") }
         return Point3(x/n,y/n,z/n)
     }
+
+    var isOBJDirection: Bool {
+        let scale = max(abs(x), abs(y), abs(z))
+        return isFinite && scale > 0 && scale <= 1e9
+    }
+
+    func normalizedOBJDirection() throws -> Point3 {
+        guard isOBJDirection else { throw Scene3DError.invalid("direction must be finite, nonzero and within the OBJ working range") }
+        let scale = max(abs(x), abs(y), abs(z))
+        return try Point3(x / scale, y / scale, z / scale).normalized()
+    }
 }
 
 public enum Scene3DError:Error,LocalizedError,Equatable {
@@ -25,21 +36,56 @@ public struct OBJVertex:Codable,Equatable,Sendable {
     public var position:Point3
     /// OBJ UVs retain the format's bottom-left convention. Flip v when sampling a top-left image.
     public var uv:Point2?
-    public init(position:Point3,uv:Point2?=nil) { self.position=position; self.uv=uv }
+    /// Authored model-space normal. Nil uses the triangle's geometric normal.
+    public var normal:Point3?
+    public init(position:Point3,uv:Point2?=nil,normal:Point3?=nil) {
+        self.position=position; self.uv=uv; self.normal=normal
+    }
+
+    private enum CodingKeys: String, CodingKey { case position,uv,normal }
+    public init(from decoder: Decoder) throws { try self.init(from: decoder, legacyUnlit: false) }
+    fileprivate init(from decoder: Decoder, legacyUnlit: Bool) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        position = try fields.decode(Point3.self, forKey: .position)
+        uv = try fields.decodeIfPresent(Point2.self, forKey: .uv)
+        normal = legacyUnlit ? nil : try fields.decodeIfPresent(Point3.self, forKey: .normal)
+    }
 }
 
 public struct OBJMesh:Codable,Equatable,Sendable {
-    /// Unified position/UV vertices. UV seams therefore produce distinct vertices.
+    /// Unified position, UV and normal vertices. UV and normal seams remain distinct.
     public var vertices:[OBJVertex]
     public var indices:[UInt32]
     public init(vertices:[OBJVertex],indices:[UInt32]) { self.vertices=vertices; self.indices=indices }
+
+    private enum CodingKeys: String, CodingKey { case vertices,indices }
+    public init(from decoder: Decoder) throws { try self.init(from: decoder, legacyUnlit: false) }
+    init(from decoder: Decoder, legacyUnlit: Bool) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        if legacyUnlit {
+            var entries = try fields.nestedUnkeyedContainer(forKey: .vertices)
+            vertices = []
+            while !entries.isAtEnd {
+                vertices.append(try OBJVertex(from: entries.superDecoder(), legacyUnlit: true))
+            }
+        } else {
+            vertices = try fields.decode([OBJVertex].self, forKey: .vertices)
+        }
+        indices = try fields.decode([UInt32].self, forKey: .indices)
+    }
+
+    private struct Corner: Hashable {
+        let position: Int
+        let uv: Int?
+        let normal: Int?
+    }
 
     /// Polygonal Wavefront OBJ subset: v/vt/vn/f, positive and negative indices, planar n-gons.
     /// Materials and object/group metadata are ignored; external files are never opened.
     public static func parse(_ source:String) throws -> OBJMesh {
         guard source.utf8.count <= 16*1024*1024, !source.contains("\0") else { throw Scene3DError.invalid("OBJ source exceeds 16 MiB or contains NUL") }
-        var positions:[Point3]=[], texcoords:[Point2]=[], normalCount=0
-        var vertices:[OBJVertex]=[], indices:[UInt32]=[], unified:[String:UInt32]=[:]
+        var positions:[Point3]=[], texcoords:[Point2]=[], normals:[Point3?]=[]
+        var vertices:[OBJVertex]=[], indices:[UInt32]=[], unified:[Corner:UInt32]=[:]
         var pending="", lineNumber=0
         func number(_ text:Substring) throws -> Double {
             guard let value=Double(text),value.isFinite,abs(value)<=1e9 else { throw Scene3DError.invalid("line \(lineNumber): invalid numeric coordinate") }
@@ -76,11 +122,14 @@ public struct OBJMesh:Codable,Equatable,Sendable {
                 if tokens.count == 4 { _=try number(tokens[3]) }
                 texcoords.append(Point2(u,v))
             case "vn":
-                guard tokens.count == 4,normalCount < 200_000 else { throw Scene3DError.invalid("line \(lineNumber): vn arity or count") }
-                _=try number(tokens[1]); _=try number(tokens[2]); _=try number(tokens[3]); normalCount += 1
+                guard tokens.count == 4,normals.count < 200_000 else { throw Scene3DError.invalid("line \(lineNumber): vn arity or count") }
+                let normal = try Point3(number(tokens[1]), number(tokens[2]), number(tokens[3]))
+                // Older imports accepted zero normals. Retain the index and let
+                // its corners fall back to the triangle normal.
+                normals.append(try? normal.normalizedOBJDirection())
             case "f":
                 guard (4...257).contains(tokens.count) else { throw Scene3DError.invalid("line \(lineNumber): face requires 3...256 vertices") }
-                var face:[OBJVertex]=[], keys:[String]=[]
+                var face:[Corner]=[]
                 for token in tokens.dropFirst() {
                     let parts=token.split(separator:"/",omittingEmptySubsequences:false)
                     guard (1...3).contains(parts.count), !parts[0].isEmpty else { throw Scene3DError.invalid("line \(lineNumber): face index syntax") }
@@ -88,19 +137,26 @@ public struct OBJMesh:Codable,Equatable,Sendable {
                     var ti:Int?
                     if parts.count >= 2,!parts[1].isEmpty { ti=try index(parts[1],texcoords.count) }
                     if parts.count == 2,parts[1].isEmpty { throw Scene3DError.invalid("line \(lineNumber): empty texture index") }
-                    if parts.count == 3 { guard !parts[2].isEmpty else { throw Scene3DError.invalid("line \(lineNumber): empty normal index") }; _=try index(parts[2],normalCount) }
-                    face.append(OBJVertex(position:positions[pi],uv:ti.map { texcoords[$0] }))
-                    keys.append("\(pi)/\(ti.map(String.init) ?? "")")
+                    var ni: Int?
+                    if parts.count == 3 {
+                        guard !parts[2].isEmpty else { throw Scene3DError.invalid("line \(lineNumber): empty normal index") }
+                        ni = try index(parts[2], normals.count)
+                    }
+                    face.append(Corner(position: pi, uv: ti, normal: ni))
                 }
-                let triangles=try triangulate(face.map(\.position))
+                let triangles=try triangulate(face.map { positions[$0.position] })
                 guard indices.count+triangles.count*3 <= 1_200_000 else { throw Scene3DError.invalid("OBJ exceeds 400000 triangles") }
                 for triangle in triangles {
                     for corner in triangle {
-                        let key=keys[corner]
+                        let key=face[corner]
                         if let existing=unified[key] { indices.append(existing) }
                         else {
                             guard vertices.count < 600_000 else { throw Scene3DError.invalid("OBJ unified vertex count limit") }
-                            let new=UInt32(vertices.count); unified[key]=new; vertices.append(face[corner]); indices.append(new)
+                            let new=UInt32(vertices.count)
+                            unified[key]=new
+                            vertices.append(OBJVertex(position: positions[key.position], uv: key.uv.map { texcoords[$0] },
+                                                      normal: key.normal.flatMap { normals[$0] }))
+                            indices.append(new)
                         }
                     }
                 }

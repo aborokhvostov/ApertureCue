@@ -233,7 +233,7 @@ public struct Cue: Codable, Equatable, Identifiable, Sendable {
 }
 
 public struct Project: Codable, Equatable, Sendable {
-    public static let currentVersion = 18
+    public static let currentVersion = 19
     public var version: Int
     public var name: String
     public var assets: [MediaAsset]
@@ -349,7 +349,9 @@ public struct Project: Codable, Equatable, Sendable {
             showControlTracks = try c.decodeIfPresent([ShowControlTrack].self, forKey: .showControlTracks) ?? []
         }
         if version >= 15 { controlMap = try c.decodeIfPresent(ControlMap.self, forKey: .controlMap) ?? ControlMap() }
-        if version >= 18 { liveOBJScene = try c.decodeIfPresent(LiveOBJScene.self, forKey: .liveOBJScene) }
+        if version >= 18, c.contains(.liveOBJScene), try !c.decodeNil(forKey: .liveOBJScene) {
+            liveOBJScene = try LiveOBJScene(from: c.superDecoder(forKey: .liveOBJScene), legacyUnlit: version < 19)
+        }
     }
 
     private static func decodeTimelineSettings(_ container: KeyedDecodingContainer<CodingKeys>, version: Int) throws -> TimelineSettings? {
@@ -377,7 +379,9 @@ public struct Project: Codable, Equatable, Sendable {
             try c.encode(showControlTracks, forKey: .showControlTracks)
         }
         if version >= 15 { try c.encode(controlMap, forKey: .controlMap) }
-        if version >= 18 { try c.encodeIfPresent(liveOBJScene, forKey: .liveOBJScene) }
+        if version >= 18 {
+            try c.encodeIfPresent(version < 19 ? liveOBJScene?.withoutLighting() : liveOBJScene, forKey: .liveOBJScene)
+        }
         if version >= 8 {
             try c.encode(geometryLockedSurfaceIDs.map(\.uuidString).sorted(), forKey: .geometryLockedSurfaceIDs)
         }

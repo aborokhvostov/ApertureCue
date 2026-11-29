@@ -9,6 +9,8 @@ final class LiveOBJPass {
     private struct Vertex {
         let position: SIMD4<Float>
         let uv: SIMD2<Float>
+        let normal: SIMD3<Float>
+        let faceNormal: SIMD3<Float>
     }
 
     private struct Sampling {
@@ -16,6 +18,8 @@ final class LiveOBJPass {
         var mediaY: SIMD4<Float>
         var blendX: SIMD4<Float>
         var blendY: SIMD4<Float>
+        var lightDirection: SIMD4<Float> = .zero
+        var lightLevels: SIMD4<Float> = .zero
     }
 
     private struct Geometry: @unchecked Sendable {
@@ -61,6 +65,11 @@ final class LiveOBJPass {
                                 blendX: blend?.uv.x ?? .zero, blendY: blend?.uv.y ?? .zero)
         sampling.mediaX.w = texture == nil ? 0 : 1
         sampling.blendX.w = blend?.weight ?? 0
+        if scene.lighting.enabled {
+            let direction = try scene.lighting.normalizedDirection()
+            sampling.lightDirection = SIMD4(Float(direction.x), Float(direction.y), Float(direction.z), 1)
+            sampling.lightLevels = SIMD4(Float(scene.lighting.ambient), Float(scene.lighting.diffuse), 0, 0)
+        }
 
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = color
@@ -103,10 +112,14 @@ final class LiveOBJPass {
         for first in stride(from: 0, to: mesh.indices.count, by: 3) {
             let face = mesh.indices[first..<(first + 3)].map { mesh.vertices[Int($0)] }
             let useAuthoredUV = face.allSatisfy { $0.uv != nil }
+            let a = Self.vector(face[0].position)
+            let faceNormal = Self.unitNormal(simd_cross(Self.vector(face[1].position) - a, Self.vector(face[2].position) - a))
             for (corner, vertex) in face.enumerated() {
                 let p = Self.vector(vertex.position) - origin
                 let uv = (useAuthoredUV ? vertex.uv : nil).map { SIMD2(Float($0.x), Float(1 - $0.y)) } ?? defaultUV[corner]
-                packed.append(Vertex(position: SIMD4(Float(p.x), Float(p.y), Float(p.z), 1), uv: uv))
+                let normal = vertex.normal.map { Self.unitNormal(Self.vector($0)) } ?? faceNormal
+                packed.append(Vertex(position: SIMD4(Float(p.x), Float(p.y), Float(p.z), 1),
+                                     uv: uv, normal: normal, faceNormal: faceNormal))
             }
         }
         guard let buffer = device.makeBuffer(bytes: packed, length: lease.bytes, options: .storageModeShared) else {
@@ -128,6 +141,14 @@ final class LiveOBJPass {
     }
 
     private static func vector(_ point: Point3) -> SIMD3<Double> { SIMD3(point.x, point.y, point.z) }
+
+    private static func unitNormal(_ value: SIMD3<Double>) -> SIMD3<Float> {
+        // Scale before taking the norm so that tiny, valid faces keep their direction.
+        let scale = max(abs(value.x), abs(value.y), abs(value.z))
+        guard scale > 0 else { return SIMD3(0, 0, 1) }
+        let normal = simd_normalize(value / scale)
+        return SIMD3(Float(normal.x), Float(normal.y), Float(normal.z))
+    }
 
     private static func clipTransform(_ camera: Camera3D, origin: SIMD3<Double>) throws -> simd_float4x4 {
         try camera.validate()
@@ -175,25 +196,38 @@ final class LiveOBJPass {
     #include <metal_stdlib>
     using namespace metal;
     \(MetalRenderer.mediaSampleShaderSource)
-    struct OBJVertex { float4 position; float2 uv; };
-    struct OBJFragment { float4 position [[position]]; float2 uv; };
-    struct OBJSampling { float4 mediaX; float4 mediaY; float4 blendX; float4 blendY; };
+    struct OBJVertex { float4 position; float2 uv; float3 normal; float3 faceNormal; };
+    struct OBJFragment { float4 position [[position]]; float2 uv; float3 normal; float3 faceNormal [[flat]]; };
+    struct OBJSampling {
+        float4 mediaX; float4 mediaY; float4 blendX; float4 blendY;
+        float4 lightDirection; float4 lightLevels;
+    };
 
     vertex OBJFragment liveOBJVertex(const device OBJVertex* vertices [[buffer(0)]],
                                      constant float4x4& transform [[buffer(1)]], uint id [[vertex_id]]) {
-        return {transform * vertices[id].position, vertices[id].uv};
+        OBJVertex input = vertices[id];
+        return {transform * input.position, input.uv, input.normal, input.faceNormal};
     }
 
     fragment float4 liveOBJFragment(OBJFragment in [[stage_in]], constant OBJSampling& s [[buffer(0)]],
                                     texture2d<float> image [[texture(0)]], texture2d<float> nextImage [[texture(1)]]) {
+        float3 rgb;
         if (s.mediaX.w == 0.0) {
             float2 cell = floor(clamp(in.uv, 0.0, 1.0) * 12.0);
             float shade = fmod(cell.x + cell.y, 2.0) < 0.5 ? 0.25 : 0.78;
-            return float4(float3(shade), 1.0);
+            rgb = float3(shade);
+        } else {
+            float4 color = apertureSampleMedia(image, nextImage, in.uv, s.mediaX, s.mediaY, s.blendX, s.blendY);
+            if (color.a < 0.5) discard_fragment();
+            rgb = color.rgb;
         }
-        float4 color = apertureSampleMedia(image, nextImage, in.uv, s.mediaX, s.mediaY, s.blendX, s.blendY);
-        if (color.a < 0.5) discard_fragment();
-        return float4(color.rgb, 1.0);
+        if (s.lightDirection.w != 0.0) {
+            float lengthSquared = dot(in.normal, in.normal);
+            float3 normal = lengthSquared > 1e-8 ? in.normal * rsqrt(lengthSquared) : in.faceNormal;
+            float lambert = max(dot(normal, s.lightDirection.xyz), 0.0);
+            rgb *= saturate(s.lightLevels.x + s.lightLevels.y * lambert);
+        }
+        return float4(rgb, 1.0);
     }
     """
 }

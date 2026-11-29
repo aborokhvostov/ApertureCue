@@ -1,5 +1,33 @@
 import Foundation
 
+/// Ambient and directional diffuse shading in the model's coordinate system.
+public struct OBJLighting: Codable, Equatable, Sendable {
+    public var enabled: Bool
+    /// Direction from the model towards the light.
+    public var direction: Point3
+    public var ambient: Double
+    public var diffuse: Double
+
+    public init(enabled: Bool = false, direction: Point3 = Point3(0.4, 0.6, 1),
+                ambient: Double = 0.25, diffuse: Double = 0.75) {
+        self.enabled = enabled
+        self.direction = direction
+        self.ambient = ambient
+        self.diffuse = diffuse
+    }
+
+    public func normalizedDirection() throws -> Point3 {
+        try direction.normalizedOBJDirection()
+    }
+
+    public func validate() throws {
+        guard (0...1).contains(ambient), (0...1).contains(diffuse) else {
+            throw Scene3DError.invalid("live OBJ ambient and diffuse light must be within 0…1")
+        }
+        _ = try normalizedDirection()
+    }
+}
+
 /// A mesh embedded in a project and projected at render time.
 public struct LiveOBJScene: Codable, Equatable, Sendable {
     public static let maximumTriangles = 20_000
@@ -11,13 +39,49 @@ public struct LiveOBJScene: Codable, Equatable, Sendable {
     public var mediaID: UUID?
     /// Nil draws the scene on every output. The editor previews every route.
     public var outputID: UUID?
+    public var lighting: OBJLighting
 
-    public init(name: String, mesh: OBJMesh, camera: Camera3D, mediaID: UUID? = nil, outputID: UUID? = nil) {
+    public init(name: String, mesh: OBJMesh, camera: Camera3D, mediaID: UUID? = nil, outputID: UUID? = nil,
+                lighting: OBJLighting = .init()) {
         self.name = name
         self.mesh = mesh
         self.camera = camera
         self.mediaID = mediaID
         self.outputID = outputID
+        self.lighting = lighting
+    }
+
+    private enum CodingKeys: String, CodingKey { case name, mesh, camera, mediaID, outputID, lighting }
+
+    public init(from decoder: Decoder) throws { try self.init(from: decoder, legacyUnlit: false) }
+
+    init(from decoder: Decoder, legacyUnlit: Bool) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        name = try fields.decode(String.self, forKey: .name)
+        mesh = try OBJMesh(from: fields.superDecoder(forKey: .mesh), legacyUnlit: legacyUnlit)
+        camera = try fields.decode(Camera3D.self, forKey: .camera)
+        mediaID = try fields.decodeIfPresent(UUID.self, forKey: .mediaID)
+        outputID = try fields.decodeIfPresent(UUID.self, forKey: .outputID)
+        lighting = legacyUnlit ? .init() : try fields.decodeIfPresent(OBJLighting.self, forKey: .lighting) ?? .init()
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var fields = encoder.container(keyedBy: CodingKeys.self)
+        try fields.encode(name, forKey: .name)
+        try fields.encode(mesh, forKey: .mesh)
+        try fields.encode(camera, forKey: .camera)
+        try fields.encodeIfPresent(mediaID, forKey: .mediaID)
+        try fields.encodeIfPresent(outputID, forKey: .outputID)
+        if lighting != .init() { try fields.encode(lighting, forKey: .lighting) }
+    }
+
+    func withoutLighting() -> Self {
+        var scene = self
+        scene.lighting = .init()
+        for i in scene.mesh.vertices.indices where scene.mesh.vertices[i].normal != nil {
+            scene.mesh.vertices[i].normal = nil
+        }
+        return scene
     }
 
     public static func framed(name: String, mesh: OBJMesh, mediaID: UUID? = nil, outputID: UUID? = nil,
@@ -59,6 +123,7 @@ public struct LiveOBJScene: Codable, Equatable, Sendable {
 
     public func validate() throws {
         try validateCameraAndName()
+        try lighting.validate()
         _ = try Self.validatedBounds(of: mesh)
     }
 
@@ -93,6 +158,9 @@ public struct LiveOBJScene: Codable, Equatable, Sendable {
                 guard uv.x.isFinite, uv.y.isFinite, max(abs(uv.x), abs(uv.y)) <= 1e9 else {
                     throw Scene3DError.invalid("live OBJ texture coordinate is outside the finite working range")
                 }
+            }
+            if let normal = vertex.normal, !normal.isOBJDirection {
+                throw Scene3DError.invalid("live OBJ vertex normal is not a finite, nonzero direction in the working range")
             }
             minimum = Point3(min(minimum.x, p.x), min(minimum.y, p.y), min(minimum.z, p.z))
             maximum = Point3(max(maximum.x, p.x), max(maximum.y, p.y), max(maximum.z, p.z))
