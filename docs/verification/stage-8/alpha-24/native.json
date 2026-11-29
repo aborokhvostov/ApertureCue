@@ -1,0 +1,86 @@
+{
+  "sourceCommit": "2c647cd87c9856703071c7bc7414327e53ed94ce",
+  "platform": "macOS 26.6.2 arm64, Apple M2",
+  "standaloneCore": {
+    "methods": 236,
+    "failedAssertions": 0,
+    "xctest": false
+  },
+  "hardwareVerification": false,
+  "production": [
+    {
+      "mode": "structured-light-test",
+      "exitCode": 0,
+      "elapsedSeconds": 1.551,
+      "startedAt": "2026-11-29T19:44:12+00:00",
+      "executableSHA256": "08f6f3821a15463e4f6ab96add2e4021ed3580f8ee38508b2914c7bb38544a69",
+      "checkCount": 4
+    },
+    {
+      "mode": "live-obj-test",
+      "exitCode": 0,
+      "elapsedSeconds": 6.581,
+      "startedAt": "2026-11-29T19:44:14+00:00",
+      "executableSHA256": "08f6f3821a15463e4f6ab96add2e4021ed3580f8ee38508b2914c7bb38544a69",
+      "checkCount": 9
+    },
+    {
+      "mode": "camera-calibration-test",
+      "exitCode": 0,
+      "elapsedSeconds": 3.09,
+      "startedAt": "2026-11-29T19:44:21+00:00",
+      "executableSHA256": "08f6f3821a15463e4f6ab96add2e4021ed3580f8ee38508b2914c7bb38544a69",
+      "checkCount": 5
+    },
+    {
+      "mode": "composition-test",
+      "exitCode": 0,
+      "elapsedSeconds": 0.614,
+      "startedAt": "2026-11-29T19:44:24+00:00",
+      "executableSHA256": "08f6f3821a15463e4f6ab96add2e4021ed3580f8ee38508b2914c7bb38544a69",
+      "checkCount": 25
+    },
+    {
+      "mode": "led-scan-test",
+      "exitCode": 0,
+      "elapsedSeconds": 1.935,
+      "startedAt": "2026-11-29T19:44:24+00:00",
+      "executableSHA256": "08f6f3821a15463e4f6ab96add2e4021ed3580f8ee38508b2914c7bb38544a69",
+      "checkCount": 4
+    },
+    {
+      "mode": "editor-test",
+      "exitCode": 0,
+      "elapsedSeconds": 121.052,
+      "startedAt": "2026-11-29T19:44:26+00:00",
+      "executableSHA256": "08f6f3821a15463e4f6ab96add2e4021ed3580f8ee38508b2914c7bb38544a69",
+      "checkCount": 91
+    }
+  ],
+  "extracted": [
+    {
+      "mode": "structured-light-test",
+      "exitCode": 0,
+      "elapsedSeconds": 1.534,
+      "startedAt": "2026-11-29T19:46:28+00:00",
+      "executableSHA256": "08f6f3821a15463e4f6ab96add2e4021ed3580f8ee38508b2914c7bb38544a69",
+      "checkCount": 4
+    },
+    {
+      "mode": "live-obj-test",
+      "exitCode": 0,
+      "elapsedSeconds": 3.265,
+      "startedAt": "2026-11-29T19:46:29+00:00",
+      "executableSHA256": "08f6f3821a15463e4f6ab96add2e4021ed3580f8ee38508b2914c7bb38544a69",
+      "checkCount": 9
+    },
+    {
+      "mode": "camera-calibration-test",
+      "exitCode": 0,
+      "elapsedSeconds": 1.292,
+      "startedAt": "2026-11-29T19:46:33+00:00",
+      "executableSHA256": "08f6f3821a15463e4f6ab96add2e4021ed3580f8ee38508b2914c7bb38544a69",
+      "checkCount": 5
+    }
+  ]
+}

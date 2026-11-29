@@ -1,0 +1,8 @@
+{
+  "initialSourceCommit": "a1abfff398ecc3783a231f48116d33547c1cbf6e",
+  "initialRun": "https://github.com/aborokhvostov/ApertureCue/actions/runs/46301111707",
+  "initialFailure": "Apple Swift 6.1.2 exceeded its type-checking budget on the nested PNG luma conversion expression in the SwiftPM release build.",
+  "fix": "Typed both Data buffer closures, moved pixel conversion into a typed helper and split the integer luma calculation without changing its result.",
+  "retrySourceCommit": "2c647cd87c9856703071c7bc7414327e53ed94ce",
+  "retryRun": "https://github.com/aborokhvostov/ApertureCue/actions/runs/46301797074"
+}

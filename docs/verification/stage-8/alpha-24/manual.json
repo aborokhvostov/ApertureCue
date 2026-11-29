@@ -1,0 +1,19 @@
+{
+  "sourceCommit": "a1abfff398ecc3783a231f48116d33547c1cbf6e",
+  "build": "Local diagnostic AppKit/Metal build before the equivalent Swift 6.1 luma refactor",
+  "dateLocal": "2026-11-29 Europe/Moscow",
+  "executableSHA256": "6b0372b2624e54fb751ef92a02d983d4d4095dbb841ca0e6ed091d183ae1bd31",
+  "fixture": "Original built-in demo, Crossing.obj, and a separate generated structured-light capture",
+  "steps": [
+    "Imported Crossing.obj and opened Live OBJ lighting",
+    "Enabled directional lighting and applied Ambient 0.1 and Diffuse 0.6",
+    "Reopened the editor and verified both values and the enabled checkbox",
+    "Ran Undo and verified lighting disabled with Ambient 0.25 and Diffuse 0.75",
+    "Decoded the synthetic PNG folder from File → Structured light scanner → Decode captures",
+    "Observed 25 of 28 camera pixels matched and verified all three output files exist",
+    "Exported a plan at 7 × 5 and observed 14 PNGs plus capture-plan.json",
+    "Quit the isolated demo and discarded the unsaved test changes"
+  ],
+  "passed": true,
+  "hardwareVerification": false
+}

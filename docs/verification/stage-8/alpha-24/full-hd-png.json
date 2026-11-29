@@ -1,0 +1,20 @@
+{
+  "cameraResolution": [
+    1920,
+    1080
+  ],
+  "coverage": "Synthetic identity using the original generated grayscale PNGs. Verified every packed correspondence.",
+  "decodeAndMapExportSeconds": 4.136309208348393,
+  "expectedAndMatchedPixels": 2073600,
+  "frames": 46,
+  "hardwareVerification": false,
+  "passed": true,
+  "patternExportSeconds": 2.736618166672997,
+  "platform": "macOS 26.6.2 arm64, Apple M2",
+  "projectorResolution": [
+    1920,
+    1080
+  ],
+  "sourceCommit": "2c647cd87c9856703071c7bc7414327e53ed94ce",
+  "scope": "Optimized local file adapter and portable decoder, original generated PNGs, one synthetic identity run"
+}

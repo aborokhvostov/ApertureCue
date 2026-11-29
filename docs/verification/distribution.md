@@ -355,3 +355,11 @@ Alpha 23 was published on 29 November 2026 Europe/Moscow from `8bc887b64984f9e03
 The 52-entry macOS 13+ Apple Silicon ZIP is 3,522,640 bytes. Its SHA-256 is `82822d869e95778595b495269a083ce4168cf2b3bb7bf86bec683066ae1bf215`. The archive passed CRC, path and ad hoc signature checks. App files, original demos and both OBJ exercises matched the local bundle and original source bytes. GitHub confirmed the source tag and the sizes and digests of the ZIP and checksum manifest. [Archive evidence](stage-8/alpha-23/archive.json) · [Publication evidence](stage-8/alpha-23/release.json)
 
 Live OBJ, camera calibration and composition passed from a fresh extraction. An interactive run verified the OBJ picker, camera settings, Apply and Undo. [Native checks](stage-8/alpha-23/native.json) · [Interactive check](stage-8/alpha-23/manual.json)
+
+## Alpha 24
+
+Alpha 24 was published on 29 November 2026 Europe/Moscow from `2c647cd87c9856703071c7bc7414327e53ed94ce`. Each macOS and Linux CI job passed 236 XCTest. The macOS job built the SwiftPM release, signed the native bundle and uploaded a development archive after the Swift 6.1 compiler fix. [Release](https://github.com/aborokhvostov/ApertureCue/releases/tag/v0.1.0-alpha.24) · [Exact-source CI](stage-8/alpha-24/ci.json) · [Compiler retry](stage-8/alpha-24/swift-61-retry.json)
+
+The 52-entry macOS 13+ Apple Silicon ZIP is 3,599,132 bytes. Its SHA-256 is `dfe57d6bf034fb79fa67d1b13db0d99840880521f2f1c491921f9fef8f8b28c4`. CRC, safe paths, app signature and source fixture byte checks passed. The public tag and both asset sizes and digests matched. [Archive evidence](stage-8/alpha-24/archive.json) · [Publication evidence](stage-8/alpha-24/release.json)
+
+Live OBJ, structured-light PNG and camera calibration tests passed from a fresh extraction. Separate diagnostic-app interaction verified lighting, Undo, pattern export and capture decoding. One local file-adapter round trip reproduced every pixel in a 46-frame synthetic Full HD sequence. [Native checks](stage-8/alpha-24/native.json) · [Interactive check](stage-8/alpha-24/manual.json) · [Full HD PNG run](stage-8/alpha-24/full-hd-png.json)
