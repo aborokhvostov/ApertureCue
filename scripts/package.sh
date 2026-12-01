@@ -41,7 +41,8 @@ File > Live OBJ lighting controls ambient and directional light on the mesh.
 File > Structured light scanner exports ordered patterns and decodes captured
 PNGs into a map. See docs/structured-light.md in the source for acquisition steps.
 Use Automatic capture to present the patterns on a selected display and record
-settled frames from a selected camera. Escape stops acquisition.
+settled frames from a selected camera. Choose a larger projector cell when
+thin stripes are hard to resolve. Escape stops acquisition.
 Demo/ShowControl.aperturecue.json contains a procedural show. Use Show >
 Conductor to launch its two rows independently. Timeline contains a bounded Jump
 and a Pause marker. Schedule and OSC/MIDI dispatch are session controls.

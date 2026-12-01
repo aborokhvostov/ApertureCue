@@ -14,6 +14,7 @@ final class StructuredLightPresenter {
         let token: UUID
         let result: CheckedContinuation<Double, Error>
         let timeout: Task<Void, Never>
+        var droppedDrawables = 0
     }
 
     /// The worker can acquire a drawable; layer configuration is main-actor only.
@@ -25,6 +26,8 @@ final class StructuredLightPresenter {
     private let displayID: UUID
     private let width: Int
     private let height: Int
+    private let plan: StructuredLightPlan
+    private let cellPixels: Int
     private let window: ProjectionWindow
     private let layer: CAMetalLayer
     private let device: MTLDevice
@@ -53,13 +56,13 @@ final class StructuredLightPresenter {
         return (mode.pixelWidth, mode.pixelHeight)
     }
 
-    init(display: ProjectionDisplay, width: Int, height: Int, cancel: @escaping () -> Void) throws {
+    init(display: ProjectionDisplay, grid: StructuredLightGrid, cancel: @escaping () -> Void) throws {
         guard let display = ProjectionDisplay.target(display.id, in: ProjectionDisplay.connected) else {
             throw SystemFailure(message: "The selected scanner display is no longer available.")
         }
         let (rasterWidth, rasterHeight) = try Self.raster(for: display)
-        guard rasterWidth == width, rasterHeight == height else {
-            throw SystemFailure(message: "The scan resolution must match the display raster (\(rasterWidth) × \(rasterHeight)).")
+        guard rasterWidth == grid.raster.width, rasterHeight == grid.raster.height else {
+            throw SystemFailure(message: "The selected display resolution changed. Reopen the scanner setup.")
         }
         guard let device = MTLCreateSystemDefaultDevice(), let commands = device.makeCommandQueue() else {
             throw SystemFailure(message: "Metal could not initialize the scanner display.")
@@ -73,8 +76,10 @@ final class StructuredLightPresenter {
         pipeline = try device.makeRenderPipelineState(descriptor: descriptor)
         self.device = device
         self.commands = commands
-        self.width = width
-        self.height = height
+        self.width = rasterWidth
+        self.height = rasterHeight
+        self.plan = try grid.makePlan()
+        self.cellPixels = grid.cellPixels
         self.displayID = display.id
         self.cancel = cancel
 
@@ -87,7 +92,7 @@ final class StructuredLightPresenter {
         layer.allowsNextDrawableTimeout = true
         layer.presentsWithTransaction = false
         layer.contentsScale = display.screen.backingScaleFactor
-        layer.drawableSize = CGSize(width: width, height: height)
+        layer.drawableSize = CGSize(width: rasterWidth, height: rasterHeight)
         layer.backgroundColor = CGColor(gray: 0, alpha: 1)
         layer.isOpaque = true
         self.layer = layer
@@ -119,12 +124,11 @@ final class StructuredLightPresenter {
     func present(_ gray: Data, timeout: Double) async throws -> Double {
         guard !stopped else { throw CancellationError() }
         guard pending == nil else { throw SystemFailure(message: "A scanner pattern is already pending.") }
-        guard gray.count == width * height, timeout.isFinite, timeout > 0, timeout <= 60 else {
+        guard gray.count == plan.width * plan.height, timeout.isFinite, timeout > 0, timeout <= 60 else {
             throw SystemFailure(message: "Invalid pattern byte count or presentation deadline.")
         }
         try validateWindow()
         let token = UUID()
-        let drawables = DrawableSource(layer: layer)
         let delay = UInt64(timeout * 1_000_000_000)
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (result: CheckedContinuation<Double, Error>) in
@@ -139,12 +143,7 @@ final class StructuredLightPresenter {
                     self?.fail(token, SystemFailure(message: "Timed out waiting for the scanner display to present."))
                 }
                 pending = PendingFrame(token: token, result: result, timeout: timer)
-                // nextDrawable can wait for the layer pool. Only this single
-                // acquisition goes off-main; all view state stays on the main actor.
-                acquisition.async { [weak self] in
-                    let drawable = drawables.next()
-                    DispatchQueue.main.async { [weak self] in self?.submit(drawable, gray: gray, token: token) }
-                }
+                requestDrawable(gray: gray, token: token)
             }
         } onCancel: { [weak self] in
             Task { @MainActor in
@@ -182,6 +181,15 @@ final class StructuredLightPresenter {
         }
     }
 
+    private func requestDrawable(gray: Data, token: UUID) {
+        let drawables = DrawableSource(layer: layer)
+        // nextDrawable can wait for the layer pool. View state stays on the main actor.
+        acquisition.async { [weak self] in
+            let drawable = drawables.next()
+            DispatchQueue.main.async { [weak self] in self?.submit(drawable, gray: gray, token: token) }
+        }
+    }
+
     private func submit(_ drawable: CAMetalDrawable?, gray: Data, token: UUID) {
         guard pending?.token == token else { return }
         do {
@@ -205,15 +213,15 @@ final class StructuredLightPresenter {
             guard let encoder = command.makeRenderCommandEncoder(descriptor: pass) else {
                 throw SystemFailure(message: "Metal could not encode the scanner pattern.")
             }
-            var rowWidth = UInt32(width)
+            var shaderGrid = SIMD2(UInt32(plan.width), UInt32(cellPixels))
             encoder.setRenderPipelineState(pipeline)
             encoder.setFragmentBuffer(pixels, offset: 0, index: 0)
-            encoder.setFragmentBytes(&rowWidth, length: MemoryLayout<UInt32>.size, index: 1)
+            encoder.setFragmentBytes(&shaderGrid, length: MemoryLayout<SIMD2<UInt32>>.size, index: 1)
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             encoder.endEncoding()
             drawable.addPresentedHandler { [weak self] presented in
                 let time = presented.presentedTime
-                DispatchQueue.main.async { [weak self] in self?.didPresent(time, token: token) }
+                DispatchQueue.main.async { [weak self] in self?.didPresent(time, gray: gray, token: token) }
             }
             command.addCompletedHandler { [weak self] completed in
                 guard completed.status == .error else { return }
@@ -225,10 +233,16 @@ final class StructuredLightPresenter {
         } catch { fail(token, error) }
     }
 
-    private func didPresent(_ time: Double, token: UUID) {
-        guard let frame = pending, frame.token == token else { return }
+    private func didPresent(_ time: Double, gray: Data, token: UUID) {
+        guard var frame = pending, frame.token == token else { return }
         do { try validateWindow() }
         catch { fail(token, error); return }
+        if time == 0, frame.droppedDrawables < 7 {
+            frame.droppedDrawables += 1
+            pending = frame
+            requestDrawable(gray: gray, token: token)
+            return
+        }
         guard time.isFinite, time > lastPresentation else {
             fail(token, SystemFailure(message: "The scanner drawable was dropped or returned no valid presentation time."))
             return
@@ -301,9 +315,9 @@ final class StructuredLightPresenter {
             return { float4(corners[index], 0, 1) };
         }
         fragment float4 scanFragment(Raster in [[stage_in]], const device uchar *pixels [[buffer(0)]],
-                                     constant uint &width [[buffer(1)]]) {
-            const uint2 xy = uint2(in.position.xy);
-            const float gray = float(pixels[xy.y * width + xy.x]) / 255.0;
+                                     constant uint2 &grid [[buffer(1)]]) {
+            const uint2 cell = uint2(in.position.xy) / grid.y;
+            const float gray = float(pixels[cell.y * grid.x + cell.x]) / 255.0;
             return float4(gray, gray, gray, 1);
         }
         """

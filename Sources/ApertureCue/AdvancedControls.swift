@@ -45,9 +45,24 @@ extension EditorController {
         let a = NSAlert(); a.messageText = "Live camera source"
         let picker = ActionPopUp(items:devices.map(\.name),action:{_ in}); picker.frame = NSRect(x:0,y:0,width:320,height:28); a.accessoryView = picker
         a.addButton(withTitle:"Add camera"); a.addButton(withTitle:"Cancel")
-        guard a.runModal() == .alertFirstButtonReturn else { return }; let device = devices[picker.indexOfSelectedItem]
-        mutate("Add camera") { p in let asset = MediaAsset(name:device.name,path:device.id,kind:"camera",volume:0); p.assets.append(asset)
-            if let i = selectedIndex { p.surfaces[i].mediaID = asset.id;p.surfaces[i].feedbackOutputID=nil } else { let surface = Surface(name:device.name,mediaID:asset.id); p.surfaces.append(surface); selectedID = surface.id }
+        guard a.runModal() == .alertFirstButtonReturn, devices.indices.contains(picker.indexOfSelectedItem) else { return }
+        let device = devices[picker.indexOfSelectedItem]
+        installCameraSource(name: device.name, deviceID: device.id)
+    }
+
+    func installCameraSource(name: String, deviceID: String) {
+        let targetID = selectedID
+        let asset = MediaAsset(name: name, path: deviceID, kind: "camera", volume: 0)
+        mutate("Add camera") { project in
+            project.assets.append(asset)
+            if let index = project.surfaces.firstIndex(where: { $0.id == targetID }) {
+                project.surfaces[index].mediaID = asset.id
+                project.surfaces[index].feedbackOutputID = nil
+            } else {
+                let surface = Surface(name: name, mediaID: asset.id)
+                project.surfaces.append(surface)
+                selectedID = surface.id
+            }
         }
     }
 

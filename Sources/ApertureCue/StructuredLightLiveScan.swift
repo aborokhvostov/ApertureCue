@@ -19,7 +19,7 @@ import MappingCore
         let frames: [Receipt]
     }
 
-    static func run(plan: StructuredLightPlan, settlingSeconds: Double, parent: URL,
+    static func run(plan: StructuredLightPlan, grid: StructuredLightGrid? = nil, settlingSeconds: Double, parent: URL,
                     present: (Data, Double) async throws -> Double,
                     capture: (Double, Double) async throws -> StructuredLightSample,
                     captureFinished: () -> Void,
@@ -31,6 +31,11 @@ import MappingCore
             captureFinished()
         }
         defer { finishCapture() }
+        if let grid {
+            guard grid.cellPixels > 1, try grid.makePlan() == plan else {
+                throw SystemFailure(message: "Scanner grid does not match the capture plan.")
+            }
+        }
         let acquisition = try StructuredLightAcquisition(plan: plan, settlingSeconds: settlingSeconds)
         let package = try await Task.detached(priority: .userInitiated) {
             try StructuredLightFiles.stagePackage(in: parent, prefix: "Scanner Capture")
@@ -66,14 +71,14 @@ import MappingCore
         try Task.checkCancellation()
         let timing = Timing(settlingSeconds: settlingSeconds, cameraWidth: width, cameraHeight: height, frames: receipts)
         try await Task.detached(priority: .userInitiated) {
-            try StructuredLightFiles.writeManifest(plan, to: package.staging)
+            try StructuredLightFiles.writeManifest(plan, grid: grid, to: package.staging)
             try StructuredLightFiles.encode(timing, to: package.staging.appendingPathComponent("timing.json"))
             try package.publish()
         }.value
         try Task.checkCancellation()
         do {
             return try await Task.detached(priority: .userInitiated) {
-                try StructuredLightFiles.decodeCaptures(in: package.destination, thresholds: .init())
+                try StructuredLightFiles.decodeCaptures(in: package.destination, thresholds: grid?.automaticThresholds ?? .init())
             }.value
         } catch {
             throw SystemFailure(message: "The captured PNGs were saved in \(package.destination.path). Map decoding failed. \(error.localizedDescription)")

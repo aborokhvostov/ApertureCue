@@ -5,6 +5,25 @@ import ImageIO
 import MappingCore
 import UniformTypeIdentifiers
 
+struct StructuredLightGrid: Codable, Equatable, Sendable {
+    static let cellSizes = [1, 8, 16, 32, 64, 128]
+
+    let raster: StructuredLightPlan
+    let cellPixels: Int
+
+    func makePlan() throws -> StructuredLightPlan {
+        guard Self.cellSizes.contains(cellPixels) else {
+            throw SystemFailure(message: "Unsupported scanner cell size.")
+        }
+        return try StructuredLightPlan(width: (raster.width + cellPixels - 1) / cellPixels,
+                                       height: (raster.height + cellPixels - 1) / cellPixels)
+    }
+
+    var automaticThresholds: StructuredLightThresholds {
+        .init(maximumPairDeviation: cellPixels == 1 ? 64 : 128)
+    }
+}
+
 enum StructuredLightFiles {
     static let manifestName = "capture-plan.json"
     static let mapName = "correspondence.json"
@@ -16,6 +35,7 @@ enum StructuredLightFiles {
         var version = 1
         let projector: StructuredLightPlan
         let frames: [String]
+        var grid: StructuredLightGrid? = nil
     }
 
     struct MapFile: Codable {
@@ -29,6 +49,7 @@ enum StructuredLightFiles {
         let coordinates: Data
         let summary: StructuredLightSummary
         let thresholds: StructuredLightThresholds
+        var grid: StructuredLightGrid? = nil
     }
 
     struct Export: Sendable {
@@ -71,9 +92,18 @@ enum StructuredLightFiles {
         }
         let manifest = try JSONDecoder().decode(Manifest.self, from: data)
         let plan = manifest.projector
-        guard manifest.version == 1, manifest.format == Manifest(projector: plan, frames: []).format,
+        guard manifest.format == Manifest(projector: plan, frames: []).format,
               manifest.frames == plan.frames.map(\.fileName) else {
-            throw SystemFailure(message: "Capture plan version or ordered filenames do not match the projector plan.")
+            throw SystemFailure(message: "Capture plan format or ordered filenames do not match the projector plan.")
+        }
+        switch (manifest.version, manifest.grid) {
+        case (1, nil): break
+        case (2, let grid?) where grid.cellPixels > 1:
+            guard try grid.makePlan() == plan else {
+                throw SystemFailure(message: "Capture grid dimensions do not match its projector raster and cell size.")
+            }
+        default:
+            throw SystemFailure(message: "Unsupported capture plan version or missing scanner grid.")
         }
         guard let first = manifest.frames.first else { throw SystemFailure(message: "Capture plan has no frames.") }
         let reference = try openCapture(first, in: parent)
@@ -90,21 +120,21 @@ enum StructuredLightFiles {
         let map = try plan.decode(frames: captures, cameraWidth: width, cameraHeight: height, thresholds: thresholds)
         captures.removeAll()
         let directory = try makePackage(in: parent, prefix: "Scanner Map") { staging in
-            try writeMap(map, thresholds: thresholds, to: staging)
+            try writeMap(map, grid: manifest.grid, thresholds: thresholds, to: staging)
         }
         return Export(folder: directory, frameCount: manifest.frames.count, summary: map.summary)
     }
 
-    static func writeManifest(_ plan: StructuredLightPlan, to directory: URL) throws {
-        let manifest = Manifest(projector: plan, frames: plan.frames.map(\.fileName))
+    static func writeManifest(_ plan: StructuredLightPlan, grid: StructuredLightGrid? = nil, to directory: URL) throws {
+        let manifest = Manifest(version: grid == nil ? 1 : 2, projector: plan, frames: plan.frames.map(\.fileName), grid: grid)
         try encode(manifest, to: directory.appendingPathComponent(manifestName))
     }
 
-    private static func writeMap(_ map: StructuredLightMap, thresholds: StructuredLightThresholds, to folder: URL) throws {
+    private static func writeMap(_ map: StructuredLightMap, grid: StructuredLightGrid?, thresholds: StructuredLightThresholds, to folder: URL) throws {
         let packed = map.indices.map(\.littleEndian).withUnsafeBytes { Data($0) }
-        let file = MapFile(cameraWidth: map.cameraWidth, cameraHeight: map.cameraHeight,
+        let file = MapFile(version: grid == nil ? 1 : 2, cameraWidth: map.cameraWidth, cameraHeight: map.cameraHeight,
                            projectorWidth: map.projectorWidth, projectorHeight: map.projectorHeight,
-                           coordinates: packed, summary: map.summary, thresholds: thresholds)
+                           coordinates: packed, summary: map.summary, thresholds: thresholds, grid: grid)
         try encode(file, to: folder.appendingPathComponent(mapName))
         let coverage = Data(map.indices.map { $0 == 0 ? 0 : 255 })
         try writePNG(coverage, width: map.cameraWidth, height: map.cameraHeight, components: 1,

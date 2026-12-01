@@ -21,11 +21,27 @@ if CommandLine.arguments.dropFirst().first == "--structured-light-live-test" {
     RunLoop.main.run()
     exit(1)
 }
-if CommandLine.arguments.dropFirst().first == "--structured-light-presenter-test" {
+if let mode = CommandLine.arguments.dropFirst().first,
+   ["--structured-light-presenter-test", "--structured-light-hardware-test"].contains(mode) {
+    let host: StructuredLightPresentationTestHost
+    if mode == "--structured-light-hardware-test" {
+        let args = CommandLine.arguments
+        guard args.count == 7, let camera = Int(args[3]), let cell = Int(args[4]), let settling = Int(args[5]) else {
+            fputs("Usage: --structured-light-hardware-test DISPLAY CAMERA_NUMBER CELL_PIXELS SETTLING_MS OUTPUT_FOLDER\n", stderr)
+            exit(2)
+        }
+        host = StructuredLightPresentationTestHost(title: "ApertureCue · Optical scanner test") {
+            await StructuredLightLiveTest.runHardware(displayName: args[2], cameraNumber: camera, cellPixels: cell,
+                settlingMilliseconds: settling, parent: URL(fileURLWithPath: args[6], isDirectory: true))
+        }
+    } else {
+        let reportRoot = CommandLine.arguments.dropFirst(2).first.map { URL(fileURLWithPath: $0, isDirectory: true) }
+        host = StructuredLightPresentationTestHost(title: "ApertureCue · Scanner display test") {
+            await StructuredLightLiveTest.runPresenter(reportRoot: reportRoot)
+        }
+    }
     let application = NSApplication.shared
     application.setActivationPolicy(.regular)
-    let reportRoot = CommandLine.arguments.dropFirst(2).first.map { URL(fileURLWithPath: $0, isDirectory: true) }
-    let host = StructuredLightPresentationTestHost(reportRoot: reportRoot)
     application.delegate = host
     withExtendedLifetime(host) { application.run() }
     exit(1)

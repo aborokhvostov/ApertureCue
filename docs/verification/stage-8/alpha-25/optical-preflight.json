@@ -1,0 +1,46 @@
+{
+  "dateLocal": "2026-12-01",
+  "timeZone": "Europe/Moscow",
+  "build": "v0.1.0-alpha.25, freshly extracted Apple Silicon release",
+  "executableSHA256": "03da254627f250215eaa1ea310a06308fdfddd693703871a5041d489dd8a87b7",
+  "platform": "macOS 26.6.2 on MacBook Air M2",
+  "observations": [
+    "macOS initially exposed the projector in a mirrored display set. Automatic capture rejected the available raster.",
+    "After switching to extended desktop, AppKit and CoreGraphics reported two non-mirrored screens. ApertureCue listed the projector and the iPhone camera.",
+    "macOS labeled the selected projector setting 1920 × 1080. CoreGraphics and the scanner both reported a 3840 × 2160 backing raster.",
+    "Remote Start scan attempts produced no capture package in the selected blank local folder. The native file picker was then left open for a local Start scan.",
+    "The instrumented source build reproduced a scanner startup failure after camera authorization. The projector window was visible while the application was inactive and the window had no key focus.",
+    "A local candidate confirmed recovery of focus after authorization, then stopped when Metal reported a dropped neutral drawable. The test did not advance to camera warm-up.",
+    "Local macOS crash reports from the separate Live camera source command showed SIGABRT in Swift exclusivity enforcement, with EditorController.addCamera and mutate on the faulting thread."
+  ],
+  "observedProjector": "T749-fHD720",
+  "projectorRaster": [
+    3840,
+    2160
+  ],
+  "selectedCamera": "iPhone camera via Continuity Camera",
+  "selectedSettlingMilliseconds": 250,
+  "observedCapturePackage": false,
+  "hardwareVerification": false,
+  "status": "scan did not complete",
+  "unmeasured": [
+    "capture series",
+    "camera-to-projector map",
+    "optical timing and spatial accuracy"
+  ],
+  "localCandidate": {
+    "executableSHA256": "17bf849b3a8d444b27d8198b7c2916ebe94565a3f84bc4b63c474bdfa4621b42",
+    "observedCameraSourceAssignment": "The draft project showed FaceTime and iPhone camera entries and an iPhone assignment after manual use of the corrected app.",
+    "standaloneCoreMethods": 242,
+    "standaloneCoreFailedAssertions": 0,
+    "nativeSyntheticScannerChecks": 8,
+    "archiveSHA256": "c69685cce559cf7d9636a48c7984abcb75e1cf46809b0360ff476ea3d19d2cb6",
+    "archiveChecks": "Archive integrity, signature after extraction, byte-identical executable, and both native scanner modes passed.",
+    "nativeEditorCameraRegression": "Passed assignment to an existing surface, creation of a surface without a selection, and Undo for both cases.",
+    "nativeEditorSuite": "The full corrected editor run stopped later at 'Recording H.264 decoder did not become ready'. The editor run from a temporary working directory also stopped at the save assertion in the released alpha 25 baseline.",
+    "nativeMediaPlayback": {
+      "releasedAlpha25Passed": 13,
+      "localCandidatePassed": 13
+    }
+  }
+}

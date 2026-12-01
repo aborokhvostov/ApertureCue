@@ -1,0 +1,195 @@
+{
+  "dateLocal": "2026-12-02",
+  "timeZone": "Europe/Moscow",
+  "evidence": "physical hardware, limited to the named rig",
+  "platform": "MacBook Air M2, macOS 26.6.2",
+  "projector": "T749-fHD720",
+  "camera": "iPhone via Continuity Camera",
+  "physicalOutput": [
+    3840,
+    2160
+  ],
+  "refreshHz": 30,
+  "sourceBaseline": "4bf24a54ae35b498b3c5447738f2fded4f45f5e7 plus the local camera and presentation fixes",
+  "scanMethod": "Separate signed test app compiled from the local scanner adapters. The direct coarse variant used the same capture, clock and persistence paths with a 32-pixel shader cell, up to seven retries within the existing acknowledgment timeout and maximumPairDeviation 128.",
+  "fullRasterAttempt": {
+    "diagnosticExecutableSHA256": "5850732f7cfc6061ab94beb4ab619544fdcfb7ebb3b61673025b7642722e270e",
+    "dropCountIncludingWarmup": 90,
+    "result": "Capture, receipts and map export completed. No valid lookup at the full projector raster using default thresholds.",
+    "metrics": {
+      "frames": 50,
+      "projectorRaster": [
+        3840,
+        2160
+      ],
+      "cameraRaster": [
+        1920,
+        1080
+      ],
+      "settlingMilliseconds": 250.0,
+      "presentationToCaptureMillisecondsMinMax": [
+        378.784,
+        479.138
+      ],
+      "cutoffToCaptureMillisecondsMinMax": [
+        128.784,
+        229.138
+      ],
+      "firstPresentationToLastCaptureSeconds": 96.812,
+      "mapSummary": {
+        "inconsistentPair": 1481870,
+        "lowPairContrast": 591674,
+        "outOfRange": 0,
+        "shadow": 56,
+        "valid": 0
+      },
+      "validCameraPixelsPercent": 0.0,
+      "validCoordinateRange": {},
+      "validAdjacentPairs": 0,
+      "validAdjacentPairsWithJumpOverEightProjectorPixels": 0
+    }
+  },
+  "extended720pAttempt": {
+    "physicalOutput": [
+      1280,
+      720
+    ],
+    "refreshHz": 60,
+    "acceptedFrames": 0,
+    "result": "The camera warmed up. The display dropped all three attempts at the first capture pattern. Previous 3840 × 2160 at 30 Hz was restored and verified."
+  },
+  "offlineCoarseCheck": {
+    "source": "The independent 50-frame full-raster capture",
+    "grid": [
+      120,
+      68
+    ],
+    "pixelsPerCell": 32,
+    "maximumPairDeviation": 128,
+    "validCameraPixels": 769255,
+    "validCameraPixelsPercent": 37.098,
+    "spatialContinuity": "No jumps larger than one cell among 1,406,143 adjacent valid pairs.",
+    "crossModeComparison": "The overlapping camera pixels did not map to the same or adjacent cell in a comparison of the offline 4K-derived map with the first direct coarse map. The effective camera framing and scene registration across video modes were not controlled."
+  },
+  "directCoarseCheck": {
+    "diagnosticExecutableSHA256": "adfc032ec555b53e022e1d8d822663020ad68044464ecb65afbc84a1d9252243",
+    "physicalOutput": [
+      3840,
+      2160
+    ],
+    "pixelsPerCell": 32,
+    "grid": [
+      120,
+      68
+    ],
+    "thresholds": {
+      "referenceContrast": 16,
+      "pairContrast": 12,
+      "maximumPairDeviation": 128
+    },
+    "first": {
+      "frames": 30,
+      "cameraRaster": [
+        1920,
+        1080
+      ],
+      "settlingMilliseconds": 250.0,
+      "presentationToCaptureMillisecondsMinMax": [
+        374.053,
+        374.561
+      ],
+      "cutoffToCaptureMillisecondsMinMax": [
+        124.053,
+        124.561
+      ],
+      "firstPresentationToLastCaptureSeconds": 16.808,
+      "mapSummary": {
+        "inconsistentPair": 21562,
+        "lowPairContrast": 1284017,
+        "outOfRange": 0,
+        "shadow": 2159,
+        "valid": 765862
+      },
+      "validCameraPixelsPercent": 36.934,
+      "validCoordinateRange": {
+        "projectorX": [
+          0,
+          119
+        ],
+        "projectorY": [
+          0,
+          67
+        ]
+      },
+      "validAdjacentPairs": 1411730,
+      "validAdjacentPairsWithJumpOverEightProjectorPixels": 0,
+      "decodedGrid": [
+        120,
+        68
+      ],
+      "droppedDrawablesIncludingWarmup": 4
+    },
+    "repeat": {
+      "frames": 30,
+      "cameraRaster": [
+        1920,
+        1080
+      ],
+      "settlingMilliseconds": 250.0,
+      "presentationToCaptureMillisecondsMinMax": [
+        352.927,
+        353.048
+      ],
+      "cutoffToCaptureMillisecondsMinMax": [
+        102.927,
+        103.048
+      ],
+      "firstPresentationToLastCaptureSeconds": 16.719,
+      "mapSummary": {
+        "inconsistentPair": 21175,
+        "lowPairContrast": 1282122,
+        "outOfRange": 0,
+        "shadow": 868,
+        "valid": 769435
+      },
+      "validCameraPixelsPercent": 37.106,
+      "validCoordinateRange": {
+        "projectorX": [
+          0,
+          119
+        ],
+        "projectorY": [
+          0,
+          67
+        ]
+      },
+      "validAdjacentPairs": 1419111,
+      "validAdjacentPairsWithJumpOverEightProjectorPixels": 0,
+      "decodedGrid": [
+        120,
+        68
+      ],
+      "droppedDrawablesIncludingWarmup": 3
+    },
+    "repeatComparison": {
+      "commonCameraPixels": 680460,
+      "sameCell": 222897,
+      "withinOneCell": 680437,
+      "sameCellPercentOfOverlap": 32.757,
+      "withinOneCellPercentOfOverlap": 99.997,
+      "secondRunAdjacentValidPairs": 1419111,
+      "secondRunAdjacentJumpsOverOneCell": 0
+    }
+  },
+  "artifact": {
+    "filename": "ApertureCue-Optical-Scan.zip",
+    "sha256": "b26bcec11a947ea2a3a470831eb8aac11f5a252078a63282a08ff3260e7d3332",
+    "scope": "First direct coarse map, coverage, coordinate visualization, capture plan and timing. Camera PNGs remained local and were omitted."
+  },
+  "limitations": [
+    "Validation applies to this projector and camera in the named 4K mode, using 32-pixel cells and the diagnostic variant.",
+    "Measured time differences are software timestamps. Independent optical latency and absolute geometric accuracy were not measured.",
+    "The coarse option was active in the diagnostic variant. The published alpha 25 app does not expose it.",
+    "Native single-pixel mapping and the 1280 × 720 run remain unverified."
+  ]
+}

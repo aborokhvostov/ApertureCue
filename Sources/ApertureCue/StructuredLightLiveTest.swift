@@ -7,17 +7,21 @@ import QuartzCore
 /// A normal AppKit window gives the visible display test a foreground entry
 /// point even on hosts that ignore programmatic activation requests.
 @MainActor final class StructuredLightPresentationTestHost: NSObject, NSApplicationDelegate {
-    private let reportRoot: URL?
+    private let title: String
+    private let run: @MainActor () async -> Int32
     private var window: NSWindow?
     private var started = false
 
-    init(reportRoot: URL?) { self.reportRoot = reportRoot }
+    init(title: String, run: @escaping @MainActor () async -> Int32) {
+        self.title = title
+        self.run = run
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 110),
                               styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.title = "ApertureCue · Scanner display test"
-        let button = ActionButton("Run display test") { [weak self] in self?.start() }
+        window.title = title
+        let button = ActionButton("Run test") { [weak self] in self?.start() }
         if let content = window.contentView { fill(stack([button]), in: content, inset: 22) }
         self.window = window
         window.center()
@@ -38,11 +42,49 @@ import QuartzCore
     private func start() {
         guard !started else { return }
         started = true
-        Task { @MainActor in exit(await StructuredLightLiveTest.runPresenter(reportRoot: reportRoot)) }
+        Task { @MainActor in exit(await run()) }
     }
 }
 
 @MainActor enum StructuredLightLiveTest {
+    static func runHardware(displayName: String, cameraNumber: Int, cellPixels: Int,
+                            settlingMilliseconds: Int, parent: URL) async -> Int32 {
+        do {
+            let displays = ProjectionDisplay.connected.filter { $0.screen.localizedName == displayName }
+            let cameras = StructuredLightCameras.choices()
+            guard displays.count == 1, let display = displays.first,
+                  cameraNumber > 0, cameras.indices.contains(cameraNumber - 1),
+                  (0...5000).contains(settlingMilliseconds),
+                  (try? parent.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else {
+                throw SystemFailure(message: "Specify a unique display name, a 1-based camera number, a settling time of 0…5000 ms and an existing output folder.")
+            }
+            let raster = try StructuredLightPresenter.raster(for: display)
+            let grid = StructuredLightGrid(raster: try StructuredLightPlan(width: raster.width, height: raster.height), cellPixels: cellPixels)
+            _ = try grid.makePlan()
+            var session: StructuredLightLiveSession?
+            return await withCheckedContinuation { result in
+                session = StructuredLightLiveSession(displayID: display.id, cameraID: cameras[cameraNumber - 1].id,
+                    grid: grid, settlingSeconds: Double(settlingMilliseconds) / 1000, parent: parent) { outcome in
+                    session = nil
+                    switch outcome {
+                    case .success(let export):
+                        let valid = export.summary?.valid ?? 0
+                        print("Scanner completed \(export.frameCount) frames and mapped \(valid) camera pixels.")
+                        print(export.folder.path)
+                        result.resume(returning: valid > 0 ? 0 : 1)
+                    case .failure(let error):
+                        fputs("\(error.localizedDescription)\n", stderr)
+                        result.resume(returning: 1)
+                    }
+                }
+                session?.start()
+            }
+        } catch {
+            fputs("\(error.localizedDescription)\n", stderr)
+            return 1
+        }
+    }
+
     private struct SimulatedDevice {
         private(set) var presentCount = 0
         private(set) var pixels: Data = Data()
@@ -67,12 +109,14 @@ import QuartzCore
         do {
             try manager.createDirectory(at: folder, withIntermediateDirectories: false)
             defer { try? manager.removeItem(at: folder) }
-            let plan = try StructuredLightPlan(width: 5, height: 3)
+            let grid = StructuredLightGrid(raster: try StructuredLightPlan(width: 129, height: 65), cellPixels: 32)
+            let plan = try grid.makePlan()
+            try require(plan.width == 5 && plan.height == 3, "Partial cells at raster edges were lost")
             let mapping = [14, 13, 12, 11, 9, 8, 7, 6, 4, 3, 2, 1]
             var mock = SimulatedDevice()
             var cleanupCount = 0
             var progress: [Int] = []
-            let exported = try await StructuredLightLiveScan.run(plan: plan, settlingSeconds: 0.25, parent: folder,
+            let exported = try await StructuredLightLiveScan.run(plan: plan, grid: grid, settlingSeconds: 0.25, parent: folder,
                 present: { pixels, timeout in
                     try require(timeout == 3, "Unexpected presentation timeout")
                     try require(mock.presentCount == progress.count, "A later pattern was shown before the preceding capture was saved")
@@ -95,6 +139,15 @@ import QuartzCore
             try require(manifest.frames == plan.frames.map(\.fileName) && packed == mapping.map { UInt32($0 + 1) },
                         "The automatic file path did not reproduce the independent camera map")
             checks.append("Software-timestamped automatic acquisition saves each frame before advancing and emits the expected nonidentity map")
+            try require(manifest.version == 2 && manifest.grid == grid && map.version == 2 && map.grid == grid &&
+                        map.projectorWidth == 5 && map.projectorHeight == 3 && map.thresholds == grid.automaticThresholds &&
+                        map.thresholds.maximumPairDeviation == 128, "Capture plan and map lost their physical projector grid or thresholds")
+            let replay = try StructuredLightFiles.decodeCaptures(in: raw, thresholds: .init())
+            let replayMap = try JSONDecoder().decode(StructuredLightFiles.MapFile.self,
+                from: Data(contentsOf: replay.folder.appendingPathComponent(StructuredLightFiles.mapName)))
+            try require(replayMap.grid == grid && replayMap.coordinates == map.coordinates && replayMap.thresholds == .init(),
+                        "Offline re-decode did not preserve the grid or use the requested thresholds")
+            checks.append("Coarse capture and re-decode preserve physical raster, clipped cells, logical coordinates and decoder thresholds")
             let timing = try JSONDecoder().decode(StructuredLightLiveScan.Timing.self,
                 from: Data(contentsOf: raw.appendingPathComponent("timing.json")))
             try require(timing.cameraWidth == 4 && timing.cameraHeight == 3 && timing.settlingSeconds == 0.25,
@@ -163,18 +216,21 @@ import QuartzCore
                 throw SystemFailure(message: "A usable display is required for the Metal presentation test")
             }
             let raster = try StructuredLightPresenter.raster(for: display)
+            let grid = StructuredLightGrid(raster: try StructuredLightPlan(width: raster.width, height: raster.height), cellPixels: 32)
+            let plan = try grid.makePlan()
             var cancelled = false
-            let presenter = try StructuredLightPresenter(display: display, width: raster.width, height: raster.height) { cancelled = true }
+            let presenter = try StructuredLightPresenter(display: display, grid: grid) { cancelled = true }
             defer { presenter.stop() }
-            let first = try await presenter.present(Data(repeating: 64, count: raster.width * raster.height), timeout: 3)
+            let first = try await presenter.present(try plan.pattern(for: 2), timeout: 3)
             try await Task.sleep(nanoseconds: 120_000_000)
-            let second = try await presenter.present(Data(repeating: 128, count: raster.width * raster.height), timeout: 3)
+            let second = try await presenter.present(try plan.pattern(for: 3), timeout: 3)
             try require(!cancelled && first > 0 && second > first && abs(CACurrentMediaTime() - second) < 3,
                         "The dedicated Metal window did not return two increasing host-clock presentation timestamps")
             presenter.stop()
             try require(!cancelled, "Programmatic close rang the cancellation callback")
             checks.append("Pixel-sized Metal window presented two grayscale rasters with increasing drawable timestamps and closed cleanly")
             metrics = ["displayRaster": [raster.width, raster.height], "displayTimestampDeltaSeconds": second - first,
+                       "projectorCellPixels": grid.cellPixels, "grid": [plan.width, plan.height],
                        "scope": "Two visible application drawables; no camera, optical sensor or physical projector"]
         } catch { failure = error.localizedDescription }
         return report(directory: "structured-light-presenter", started: started, checks: checks, metrics: metrics, failure: failure, root: reportRoot)

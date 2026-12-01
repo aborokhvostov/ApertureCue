@@ -65,6 +65,26 @@ enum EditorSelfTest {
             try ProjectStore.validate(e.project)
             passed("hidden editor startup with valid demo project")
 
+            let beforeCamera = e.project
+            let cameraTarget = try required(beforeCamera.surfaces.first?.id, "Camera fixture has no target surface")
+            e.selectedID = cameraTarget
+            e.installCameraSource(name: "Camera fixture", deviceID: "org.aperturecue.test.nonexistent-camera")
+            let cameraAsset = try required(e.project.assets.last, "Adding a camera did not create an asset")
+            try expect(cameraAsset.kind == "camera" && e.project.surfaces.first?.mediaID == cameraAsset.id &&
+                       e.project.surfaces.count == beforeCamera.surfaces.count, "Camera source was not assigned to the selected surface")
+            e.undoEdit()
+            try expect(e.project == beforeCamera, "Undo did not remove the camera and restore its target")
+            e.selectedID = nil
+            e.installCameraSource(name: "Camera fixture", deviceID: "org.aperturecue.test.nonexistent-camera")
+            try expect(e.project.surfaces.count == beforeCamera.surfaces.count + 1 &&
+                       e.project.surfaces.last?.id == e.selectedID &&
+                       e.project.surfaces.last?.mediaID == e.project.assets.last?.id,
+                       "Adding a camera without a selection did not create and select a surface")
+            e.undoEdit()
+            try expect(e.project == beforeCamera, "Undo did not remove the camera and its new surface")
+            e.selectedID = cameraTarget
+            passed("camera source assignment with and without a selected surface, including Undo")
+
             let initialCount=e.project.surfaces.count
             e.addSurface()
             let addedID=try required(e.selectedID,"Add surface did not select its new ID")

@@ -31,15 +31,18 @@ extension EditorController {
         let cameraNames = cameras.enumerated().map { "\($0.offset + 1). \($0.element.name)" }
         let displayPicker = ActionPopUp(items: ["Choose projector display…"] + displayNames, action: { _ in })
         let cameraPicker = ActionPopUp(items: ["Choose capture camera…"] + cameraNames, action: { _ in })
+        let cellSizes = StructuredLightGrid.cellSizes
+        let gridPicker = ActionPopUp(items: cellSizes.map { $0 == 1 ? "1 pixel (full raster)" : "\($0) × \($0) pixels" }, action: { _ in })
         let settle = ActionField("250", action: { _ in })
         displayPicker.setAccessibilityLabel("Projector display")
         cameraPicker.setAccessibilityLabel("Capture camera")
+        gridPicker.setAccessibilityLabel("Projector cell size")
         settle.setAccessibilityLabel("Settling milliseconds")
-        for control in [displayPicker, cameraPicker] { control.widthAnchor.constraint(equalToConstant: 316).isActive = true }
+        for control in [displayPicker, cameraPicker, gridPicker] { control.widthAnchor.constraint(equalToConstant: 316).isActive = true }
         settle.widthAnchor.constraint(equalToConstant: 85).isActive = true
         let view = stack([label("Projector display"), displayPicker, label("Capture camera"), cameraPicker,
-                          label("Settling time (ms)"), settle], spacing: 5)
-        view.frame = NSRect(x: 0, y: 0, width: 326, height: max(145, view.fittingSize.height))
+                          label("Projector cell size"), gridPicker, label("Settling time (ms)"), settle], spacing: 5)
+        view.frame = NSRect(x: 0, y: 0, width: 326, height: max(195, view.fittingSize.height))
         let alert = NSAlert()
         alert.messageText = "Automatic structured-light capture"
         alert.informativeText = "The selected display will show fullscreen patterns while the selected camera records. Keep the setup still and press Escape to cancel."
@@ -52,12 +55,16 @@ extension EditorController {
             guard displays.indices.contains(display), cameras.indices.contains(camera) else {
                 throw SystemFailure(message: "Select both a display and a camera.")
             }
+            guard cellSizes.indices.contains(gridPicker.indexOfSelectedItem) else {
+                throw SystemFailure(message: "Select a projector cell size.")
+            }
+            let choice = displays[display]
+            let grid = StructuredLightGrid(raster: choice.plan, cellPixels: cellSizes[gridPicker.indexOfSelectedItem])
             let milliseconds = try scannerIntegers([settle])[0]
             guard (0...5000).contains(milliseconds) else { throw SystemFailure(message: "Settling time must be 0…5000 milliseconds.") }
             guard let parent = chooseScannerFolder(title: "Choose a destination for captures and the scanner map", prompt: "Start scan"),
                   documentGeneration == generation, liveStructuredLightSession == nil, !StructuredLightJob.busy, !blackout else { return }
-            let choice = displays[display]
-            let session = StructuredLightLiveSession(displayID: choice.display.id, cameraID: cameras[camera].id, plan: choice.plan,
+            let session = StructuredLightLiveSession(displayID: choice.display.id, cameraID: cameras[camera].id, grid: grid,
                                                      settlingSeconds: Double(milliseconds) / 1000, parent: parent) { [weak self] result in
                 guard let self else { return }
                 self.liveStructuredLightSession = nil
