@@ -1,0 +1,35 @@
+{
+  "dateLocal": "2026-12-02",
+  "sourceCommit": "aaa8a786684bf5fa31f1be34c899ad495d050547",
+  "system": "macOS 26.6.2, Apple M2 arm64, Apple Swift 6.4.2",
+  "localDevelopmentExecutableSHA256": "f69e8f15fe797dbd72f2d2e4a34b3471de4e01da5ced0a4377ac951685263e9e",
+  "automated": {
+    "standaloneCore": 244,
+    "localSwiftPMXCTest": 244,
+    "offlineVideo": 9,
+    "portableShow": 5,
+    "montage": 29,
+    "audio": 15,
+    "dmxSequence": 5,
+    "gpuToLocalhostLighting": 11,
+    "materialProviderHTTPAndMetal": "passed",
+    "fromExtractedDevelopmentZip": {
+      "signature": "strict verification passed",
+      "portableShow": 5,
+      "offlineVideo": 9,
+      "retry": "The first test run did not advance the hidden AVPlayer within five seconds. The same extracted binary passed on a separate rerun."
+    }
+  },
+  "manual": [
+    "The standalone launch opened only the generated show player. Its window showed the native media controls, the simulation area and DMX universe 1.",
+    "Muted audio and sought to about 0.6 s with the visible timeline. The decoded scene changed to blue with a yellow line, the DMX gauge showed the new slot, and the vector monitor showed the yellow centerline."
+  ],
+  "hardware": [],
+  "generatedArtifacts": {
+    "exampleShowZipSHA256": "04f197dc7ed4ed3f2f04fba72bb6584d91dc077105bfd8e88373e0eecbb55d57",
+    "exampleMovieSHA256": "80d72fb329a6c3ded68ecffc893338a3be7950dae0fe45da2151cde91cd52ae7",
+    "fixturePicture": "160 × 96, 20 fps, 20 frames",
+    "fixtureSound": "stereo AAC plus 16-bit PCM WAVE, 48 kHz, one original synthetic tone",
+    "developmentZipSHA256": "5c989c48ffc7cf5a8392c45ba65ea482a0ecc086c5793fb12861f0da1bff76a1"
+  }
+}

@@ -64,6 +64,12 @@ import MappingCore
             defer { window.close() }
             let player = window.player
             player.isMuted = true
+            let ready = ContinuousClock.now + .seconds(10)
+            while player.currentItem?.status == .unknown, ContinuousClock.now < ready {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            try require(player.currentItem?.status == .readyToPlay,
+                        "The standalone movie did not become ready: \(player.currentItem?.error?.localizedDescription ?? "no item error").")
             let sought = await player.seek(to: CMTime(value: 12, timescale: 20), toleranceBefore: .zero, toleranceAfter: .zero)
             let reached = player.currentTime().seconds
             try require(sought && abs(reached - 0.6) < 0.001 && playback.frame(at: reached) == 12 &&
@@ -71,10 +77,18 @@ import MappingCore
             let back = await player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
             try require(back && playback.frame(at: player.currentTime().seconds) == 0, "Standalone rewind did not restore the first frame.")
             player.play()
-            let limit = ContinuousClock.now + .seconds(5)
-            while player.currentTime().seconds < 0.12 && ContinuousClock.now < limit { try await Task.sleep(for: .milliseconds(20)) }
+            let limit = ContinuousClock.now + .seconds(10)
+            var advanced = false
+            while ContinuousClock.now < limit {
+                let seconds = player.currentTime().seconds
+                if seconds.isFinite, seconds >= 0.12 { advanced = true; break }
+                if player.currentItem?.status == .failed { break }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            let waitReason = player.reasonForWaitingToPlay?.rawValue ?? "none"
+            let playState = player.timeControlStatus.rawValue
             player.pause()
-            try require(player.currentTime().seconds >= 0.12, "The standalone player clock did not advance.")
+            try require(advanced, "The standalone player clock did not advance (state \(playState), waiting reason: \(waitReason)).")
             print("PASS portable show: real muted AVPlayer playback and seeks use the shared frame clock")
 
             let manifestURL = relocated.appendingPathComponent(PortableShowManifest.filename)

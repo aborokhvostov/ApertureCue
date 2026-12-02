@@ -98,6 +98,9 @@ struct PortableShowPlayback {
     init(playback: PortableShowPlayback, name: String) {
         self.playback = playback
         player = AVPlayer(playerItem: AVPlayerItem(asset: playback.movie))
+        // Baked shows are local. Start when a frame is available instead of
+        // applying the buffering heuristic intended for streamed media.
+        player.automaticallyWaitsToMinimizeStalling = false
         universes = playback.lights?.universeIDs.sorted() ?? []
         let hasSimulation = playback.manifest.hasLighting || playback.manifest.hasVectors
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: hasSimulation ? 660 : 520),
