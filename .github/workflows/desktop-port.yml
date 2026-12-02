@@ -1,0 +1,109 @@
+name: Windows and Linux desktop
+
+on:
+  push:
+    paths:
+      - '.github/workflows/desktop-port.yml'
+      - 'Package.swift'
+      - 'Sources/MappingCore/**'
+      - 'Sources/ApertureCueBridge/**'
+      - 'Tests/MappingCoreTests/**'
+      - 'desktop/**'
+      - 'docs/desktop-port.md'
+  pull_request:
+    paths:
+      - '.github/workflows/desktop-port.yml'
+      - 'Package.swift'
+      - 'Sources/MappingCore/**'
+      - 'Sources/ApertureCueBridge/**'
+      - 'Tests/MappingCoreTests/**'
+      - 'desktop/**'
+      - 'docs/desktop-port.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux-x64
+          - os: windows-2025
+            platform: windows-x64
+    name: ${{ matrix.platform }} desktop
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 32
+    env:
+      FIXTURE_SHA: 04f197dc7ed4ed3f2f04fba72bb6584d91dc077105bfd8e88373e0eecbb55d57
+      FIXTURE_URL: https://github.com/aborokhvostov/ApertureCue/releases/download/v0.1.0-alpha.27/ApertureCue-example.acshow.zip
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+      - name: Set up Swift
+        uses: tryswift/setup-swift@ce5fe39afee72fd792fabab6db8ec3005962daf7 # v1
+        with:
+          swift-version: '6.4.2'
+          windows-minimal: true
+          windows-toolchain-variant: noasserts
+      - name: Verify core and build desktop bridge
+        run: |
+          swift test --jobs 4
+          swift build -c release --product ApertureCueBridge --jobs 4
+      - name: Install locked Electron and test byte-range streaming
+        working-directory: desktop
+        run: |
+          npm ci --no-fund --no-audit
+          npm test
+          npx --no-install electron --version
+      - name: Package and exercise Linux desktop
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euxo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth openbox libgtk-3-0t64 libasound2t64
+          pkg="$RUNNER_TEMP/ApertureCue-linux-x64"
+          bin="$(swift build -c release --show-bin-path)"
+          node desktop/scripts/package.mjs "$bin/ApertureCueBridge" "$pkg"
+          sudo chown root:root "$pkg/chrome-sandbox"
+          sudo chmod 4755 "$pkg/chrome-sandbox"
+          curl -fL --retry 3 "$FIXTURE_URL" -o "$RUNNER_TEMP/example.zip"
+          echo "$FIXTURE_SHA  $RUNNER_TEMP/example.zip" | sha256sum -c --strict
+          unzip -q "$RUNNER_TEMP/example.zip" -d "$RUNNER_TEMP/show"
+          export APERTURECUE_TEST_SHOW="$RUNNER_TEMP/show/Verified.acshow"
+          xvfb-run -a -s '-screen 0 1280x800x24' bash -c 'openbox >/dev/null 2>&1 & exec "$@"' -- \
+            "$pkg/ApertureCue" --enable-unsafe-swiftshader --desktop-self-test
+          tar -C "$RUNNER_TEMP" -czf "$RUNNER_TEMP/ApertureCue-linux-x64.tar.gz" ApertureCue-linux-x64
+      - name: Package and exercise Windows desktop
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $location = Join-Path $env:RUNNER_TEMP 'ApertureCue-windows-x64'
+          $bin = (swift build -c release --show-bin-path | Select-Object -Last 1).Trim()
+          node desktop/scripts/package.mjs (Join-Path $bin 'ApertureCueBridge.exe') $location
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $fixture = Join-Path $env:RUNNER_TEMP 'example.zip'
+          Invoke-WebRequest -Uri $env:FIXTURE_URL -OutFile $fixture
+          if ((Get-FileHash -Path $fixture -Algorithm SHA256).Hash.ToLowerInvariant() -ne $env:FIXTURE_SHA) { throw 'Show fixture digest mismatch' }
+          Expand-Archive -Path $fixture -DestinationPath (Join-Path $env:RUNNER_TEMP 'show')
+          $env:APERTURECUE_TEST_SHOW = Join-Path $env:RUNNER_TEMP 'show/Verified.acshow'
+          $process = Start-Process -FilePath (Join-Path $location 'ApertureCue.exe') -ArgumentList '--enable-unsafe-swiftshader','--desktop-self-test' -Wait -PassThru -NoNewWindow
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+          Compress-Archive -Path $location -DestinationPath (Join-Path $env:RUNNER_TEMP 'ApertureCue-windows-x64.zip')
+      - name: Archive verified desktop build
+        uses: actions/upload-artifact@ea165f8d65e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ApertureCue-${{ matrix.platform }}-${{ github.sha }}
+          path: ${{ runner.temp }}/ApertureCue-${{ matrix.platform }}.*
+          if-no-files-found: error
+          retention-days: 14

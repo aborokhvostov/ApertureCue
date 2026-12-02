@@ -1,6 +1,6 @@
 # Third-party notices and dependency review
 
-Review date: 27 November 2026. This inventory describes the checked-in source and native build configuration. It is not a license grant for third-party SDKs that may be added later.
+Review updated 3 December 2026. This inventory describes the checked-in source and build configuration. Third-party SDK terms are reviewed separately per integration.
 
 ## Original project
 
@@ -22,6 +22,12 @@ Copyright (C) 2026 ApertureCue contributors. The original ApertureCue sources, p
 | `MappingCore` dynamic library | Original model, geometry, project store and protocol codecs | ApertureCue's own code, `GPL-3.0-or-later`; packaged beside the executable. |
 
 There are no third-party Swift package dependencies, Qt libraries, FFmpeg libraries, downloaded shader libraries or external media libraries bundled by the current native build. Merely accepting a movie filename does not make unsupported AVFoundation codecs available.
+
+## Windows and Linux desktop preview
+
+The preview packages the official Electron 45.6.0 distribution. Electron is MIT-licensed and its archive includes Chromium, Node.js, media components including FFmpeg, and third-party code under their respective terms. Keep upstream `LICENSE` and `LICENSES.chromium.html` with packaged Electron. ApertureCue's UI, shaders and standalone Swift bridge are published under the project's GPL-3.0-or-later license, with their sources included in the preview archive. Swift runtime dependencies are installed separately. [Electron source and release](https://github.com/electron/electron/tree/v45.6.0) · [Electron MIT license](https://github.com/electron/electron/blob/v45.6.0/LICENSE)
+
+The preview uses only the codecs provided by that official Electron binary. Platform playback tests record decoding for the exact sample and runtime. Codec patent or distribution clearance for a production installer remains a separate release requirement.
 
 ## Compatibility basis and boundaries
 

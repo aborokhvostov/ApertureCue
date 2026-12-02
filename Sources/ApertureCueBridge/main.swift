@@ -1,0 +1,244 @@
+import Foundation
+import MappingCore
+
+private struct Request: Decodable {
+    let action: String
+    var path: String?
+    var project: Project?
+    var surfaceID: UUID?
+    var assetID: UUID?
+    var points: [Point2]?
+    var input: Bool?
+    var name: String?
+    var shape: SurfaceShape?
+    var generator: String?
+    var enabled: Bool?
+    var opacity: Double?
+    var color: [Double]?
+    var outputID: UUID?
+    var clearOutput: Bool?
+}
+
+private struct DesktopDocument: Encodable {
+    struct Layer: Encodable {
+        let id: UUID
+        let name: String
+        let assetID: UUID?
+        let outputID: UUID?
+        let shape: SurfaceShape
+        let triangle: [Point2]
+        let stroke: [Point2]
+        let strokeWidth: Double
+        let output: [Point2]
+        let input: [Point2]
+        let outputInverse: [Double]
+        let source: [Double]
+        let generator: String
+        let color: [Double]
+        let opacity: Double
+        let brightness: Double
+        let gamma: Double
+        let feather: Double
+        let blendMode: String
+        let enabled: Bool
+        let editable: Bool
+        let unsupported: String?
+    }
+
+    let project: Project
+    let layers: [Layer]
+    let warnings: [String]
+
+    init(_ project: Project) throws {
+        self.project = project
+        try ProjectStore.validate(project)
+        let assets = Dictionary(uniqueKeysWithValues: project.assets.map { ($0.id, $0) })
+        let resolved = try GroupEngine.resolveForComposition(surfaces: project.surfaces, groups: project.groups)
+        layers = try resolved.map { surface in
+            let unsupported = Self.unsupported(surface, assets: assets)
+            let shape = surface.shape
+            let stroke = shape.isStroke ? try StrokeGeometry.samples(surface: surface) : []
+            return Layer(id: surface.id, name: surface.name, assetID: surface.mediaID, outputID: surface.outputID,
+                shape: shape, triangle: surface.triangleVertices, stroke: stroke, strokeWidth: surface.stroke.width,
+                output: surface.output, input: surface.input,
+                outputInverse: try Homography.solve(from: surface.output, to: Point2.unitQuad).values,
+                source: try Homography.solve(from: Point2.unitQuad, to: surface.input).values,
+                generator: surface.generator, color: surface.color, opacity: surface.opacity,
+                brightness: surface.brightness, gamma: surface.gamma, feather: surface.feather,
+                blendMode: surface.blendMode, enabled: surface.enabled,
+                editable: !project.geometryLockedSurfaceIDs.contains(surface.id), unsupported: unsupported)
+        }
+        var warnings: [String] = []
+        if project.groups.contains(where: \.composites) || !project.globalMasks.isEmpty {
+            warnings.append("Group effects, group masks and global masks require the macOS compositor.")
+        }
+        if project.outputs.contains(where: { $0.edgeBlend != .init() }) { warnings.append("This project uses edge blending.") }
+        if project.liveOBJScene != nil { warnings.append("This project contains a live 3D model.") }
+        if !project.timeline.isEmpty || !project.timelineSettings.markers.isEmpty {
+            warnings.append("Parameter automation and timed scene recalls are preserved for the full editor. Play a baked show for those effects.")
+        }
+        self.warnings = warnings
+    }
+
+    private static func unsupported(_ layer: Surface, assets: [UUID: MediaAsset]) -> String? {
+        if !layer.mesh.isEmpty || !layer.inputMesh.isEmpty || layer.bezierWarp != nil || layer.inputWarp != nil { return "Mesh warp" }
+        if layer.materialID != nil || layer.effects != .init() { return "Material or color effect" }
+        if !layer.mask.isEmpty || !layer.masks.isEmpty { return "Layer mask" }
+        if layer.feedbackOutputID != nil { return "Output feedback" }
+        guard let id = layer.mediaID else { return nil }
+        guard let asset = assets[id] else { return "Montage source" }
+        guard ["image", "video", "sequence", "audio"].contains(asset.kind) else { return "Live media source" }
+        if let playback = asset.playback, ![MediaPlaybackMode.once, .loop].contains(playback.mode) || playback.rate <= 0 {
+            return "Source playback mode"
+        }
+        if asset.audioRouting != nil { return "Custom audio routing" }
+        return nil
+    }
+}
+
+private struct Show: Encodable {
+    let manifest: PortableShowManifest
+    let movie: String
+    let lights: String?
+    let vectors: String?
+
+    init(folder: URL) throws {
+        guard folder.pathExtension.lowercased() == PortableShowManifest.folderExtension else {
+            throw ProjectError.invalid("choose a .acshow folder")
+        }
+        let properties = try folder.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey])
+        guard properties.isDirectory == true, properties.isSymbolicLink != true else {
+            throw ProjectError.invalid("a regular .acshow folder is required")
+        }
+        func file(_ name: String, limit: Int? = nil) throws -> URL {
+            let url = folder.appendingPathComponent(name)
+            let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+            guard values.isRegularFile == true, values.isSymbolicLink != true,
+                  let size = values.fileSize, size > 0, limit.map({ size <= $0 }) ?? true else {
+                throw ProjectError.invalid("malformed portable show file \(name)")
+            }
+            return url
+        }
+        manifest = try JSONDecoder().decode(PortableShowManifest.self,
+            from: boundedRead(try FileHandle(forReadingFrom: file(PortableShowManifest.filename, limit: 4096)), limit: 4096))
+        try manifest.validate()
+        movie = try file(PortableShowManifest.movieFilename).path
+        if manifest.hasAudio { _ = try file(PortableShowManifest.soundFilename) }
+        if manifest.hasLighting {
+            let url = try file(PortableShowManifest.lightFilename, limit: DMXSequence.maximumFileBytes)
+            let sequence = try DMXSequence.load(from: url)
+            guard sequence.frames.first?.microseconds == 0,
+                  sequence.durationMicroseconds == manifest.microseconds(atFrame: manifest.frameCount) else {
+                throw ProjectError.invalid("portable show lighting clock differs from its manifest")
+            }
+            lights = url.path
+        } else { lights = nil }
+        if manifest.hasVectors {
+            let url = try file(PortableShowManifest.vectorFilename, limit: ILDAFrame.maximumFileBytes)
+            let handle = try FileHandle(forReadingFrom: url)
+            _ = try ILDAFrame.Sequence(data: boundedRead(handle, limit: ILDAFrame.maximumFileBytes), frameCount: manifest.frameCount)
+            vectors = url.path
+        } else { vectors = nil }
+    }
+}
+
+private func boundedRead(_ handle: FileHandle, limit: Int) throws -> Data {
+    defer { if handle !== FileHandle.standardInput { try? handle.close() } }
+    var result = Data()
+    while result.count <= limit {
+        let next = try handle.read(upToCount: min(64 * 1024, limit + 1 - result.count)) ?? Data()
+        if next.isEmpty { return result }
+        result.append(next)
+    }
+    throw ProjectError.tooLarge
+}
+
+private func path(_ request: Request) throws -> URL {
+    guard let value = request.path, !value.isEmpty, value.utf8.count <= 32_768, !value.contains("\0") else {
+        throw ProjectError.invalid("a local path is required")
+    }
+    return URL(fileURLWithPath: value).standardizedFileURL
+}
+
+private func desktop(_ request: Request) throws -> DesktopDocument {
+    if request.action == "new" {
+        return try DesktopDocument(Project(name: "Untitled", surfaces: [Surface(name: "Surface 1")],
+                                           outputs: [OutputConfig(name: "Output 1")]))
+    }
+    if request.action == "demo" { return try DesktopDocument(Project.demo()) }
+    if request.action == "open" { return try DesktopDocument(ProjectStore.load(from: path(request))) }
+    guard var project = request.project else { throw ProjectError.invalid("a project is required") }
+    try ProjectStore.validate(project)
+    if request.action == "save" {
+        let target = try path(request)
+        guard target.lastPathComponent.lowercased().hasSuffix(".aperturecue.json") else {
+            throw ProjectError.invalid("select a .aperturecue.json file")
+        }
+        try ProjectStore.save(project, to: target)
+        return try DesktopDocument(ProjectStore.load(from: target))
+    }
+    if request.action == "add" {
+        let shape = request.shape ?? .quad
+        project.surfaces.append(Surface(name: "Surface \(project.surfaces.count + 1)", outputID: request.outputID,
+                                        shape: shape, stroke: shape == .bezier ? .bezier : .line))
+        return try DesktopDocument(project)
+    }
+    if request.action == "addOutput" {
+        project.outputs.append(OutputConfig(name: "Output \(project.outputs.count + 1)"))
+        return try DesktopDocument(project)
+    }
+    guard let id = request.surfaceID, let index = project.surfaces.firstIndex(where: { $0.id == id }) else {
+        throw ProjectError.invalid("select an existing surface")
+    }
+    switch request.action {
+    case "cage":
+        guard !project.geometryLockedSurfaceIDs.contains(id), let points = request.points else {
+            throw ProjectError.invalid("geometry is locked or the cage is incomplete")
+        }
+        project = try SurfaceEditing.editingCage(surfaceID: id, points: points, input: request.input == true, in: project)
+    case "edit":
+        if let name = request.name { project.surfaces[index].name = name }
+        if let opacity = request.opacity { project.surfaces[index].opacity = opacity }
+        if let color = request.color { project.surfaces[index].color = color }
+        if let generator = request.generator { project.surfaces[index].generator = generator }
+        if let enabled = request.enabled { project.surfaces[index].enabled = enabled }
+        if request.clearOutput == true { project.surfaces[index].outputID = nil }
+        else if let output = request.outputID { project.surfaces[index].outputID = output }
+    case "import":
+        let url = try path(request)
+        let values = try url.resourceValues(forKeys: [.isRegularFileKey])
+        guard values.isRegularFile == true else { throw ProjectError.invalid("select a local media file") }
+        let format = url.pathExtension.lowercased()
+        let kind: String
+        switch format {
+        case "png", "jpg", "jpeg", "bmp", "webp": kind = "image"
+        case "webm", "mp4", "mov", "m4v": kind = "video"
+        case "wav", "mp3", "ogg", "flac", "m4a": kind = "audio"
+        default: throw ProjectError.invalid("unsupported local media extension")
+        }
+        let asset = MediaAsset(name: url.lastPathComponent, path: url.path, kind: kind)
+        project.assets.append(asset)
+        project.surfaces[index].mediaID = asset.id
+        project.surfaces[index].feedbackOutputID = nil
+        if kind == "audio" { project.surfaces[index].opacity = 0 }
+    case "source":
+        project.surfaces[index].mediaID = request.assetID
+        project.surfaces[index].feedbackOutputID = nil
+    default:
+        throw ProjectError.invalid("unrecognized desktop operation")
+    }
+    return try DesktopDocument(project)
+}
+
+do {
+    let frame = try boundedRead(.standardInput, limit: 32 * 1024 * 1024)
+    let request = try JSONDecoder().decode(Request.self, from: frame)
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys]
+    let data = try request.action == "show" ? encoder.encode(Show(folder: path(request))) : encoder.encode(desktop(request))
+    try FileHandle.standardOutput.write(contentsOf: data)
+} catch {
+    let message = error.localizedDescription + "\n"
+    try? FileHandle.standardError.write(contentsOf: Data(message.utf8))
+    exit(1)
+}

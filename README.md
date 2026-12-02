@@ -56,6 +56,8 @@ calibrated OBJ projection as editable surfaces. [Workflow and example](docs/came
 
 **File → Generate Material…** can use an optional local provider. The base app works independently of the provider. [Provider contract](docs/material-provider.md)
 
+The Windows/Linux port shares the project engine with macOS. Its separate Electron/WebGL 2 desktop supports the initial projection editor and `.acshow` player. [Windows and Linux build and feature scope](docs/desktop-port.md)
+
 [Download the Apple Silicon development build (alpha 25)](https://github.com/aborokhvostov/ApertureCue/releases/tag/v0.1.0-alpha.25). The archive includes the live OBJ exercise, calibration files and original demos. The app uses ad hoc signing without notarization. [Archive verification and checksum](docs/verification/distribution.md#alpha-25)
 
 Alpha 20 passed 215 XCTest each on macOS and Linux. The optimized app passed 29 modes, with 10 repeated from the ZIP and a separate Syphon interoperability test. [GitHub Actions](https://github.com/aborokhvostov/ApertureCue/actions/runs/45968409998) · [Stage 7 evidence](docs/stage-7-completion.md)

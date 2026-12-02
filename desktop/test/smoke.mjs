@@ -1,0 +1,123 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { deflateSync } from 'node:zlib';
+import { setTimeout as delay } from 'node:timers/promises';
+
+function png() {
+  const crc = input => {
+    let sum = 0xffffffff;
+    for (const byte of input) {
+      sum ^= byte;
+      for (let bit = 0; bit < 8; bit++) sum = (sum >>> 1) ^ (0xedb88320 & -(sum & 1));
+    }
+    return (sum ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (kind, data = Buffer.alloc(0)) => {
+    const result = Buffer.alloc(data.length + 12);
+    result.writeUInt32BE(data.length);
+    result.write(kind, 4);
+    data.copy(result, 8);
+    result.writeUInt32BE(crc(result.subarray(4, 8 + data.length)), 8 + data.length);
+    return result;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(16, 0); header.writeUInt32BE(16, 4); header[8] = 8; header[9] = 2;
+  const pixels = Buffer.alloc(16 * 49);
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) pixels[y * 49 + 1 + x * 3 + (y < 8 ? 0 : 2)] = 255;
+  return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]), chunk('IHDR', header), chunk('IDAT', deflateSync(pixels)), chunk('IEND')]);
+}
+
+export async function verifyDesktop({ window, call, openProject, show, send, current }) {
+  const dir = await mkdtemp(join(tmpdir(), 'aperturecue-desktop-'));
+  const js = (code, gesture = false) => window.webContents.executeJavaScript(code, gesture);
+  async function until(predicate, context, limit = 6000) {
+    const end = Date.now() + limit;
+    while (Date.now() < end) {
+      if (await predicate()) return;
+      await delay(60);
+    }
+    throw new Error(`${context}. Status: ${await js("document.getElementById('status').textContent")}`);
+  }
+  async function rgb(x, y) {
+    return js(`(() => {
+      const canvas = document.getElementById('preview');
+      const gl = canvas.getContext('webgl2');
+      if (!gl) return [];
+      const pixel = new Uint8Array(4);
+      gl.readPixels(${x} * canvas.width | 0, ${(1 - y)} * canvas.height | 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      return [...pixel.slice(0,3)];
+    })()`);
+  }
+  function color(pixels, index) { return pixels[index] > 210 && pixels.every((value, i) => i === index || value < 40); }
+  try {
+    const image = join(dir, 'Calibration café.png');
+    await writeFile(image, png());
+    let project = (await call({ action: 'new' })).project;
+    const id = project.surfaces[0].id;
+    project.surfaces[0].output = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
+    project.surfaces[0].outputID = project.outputs[0].id;
+    project = (await call({ action: 'addOutput', project })).project;
+    project = (await call({ action: 'import', project, surfaceID: id, path: image })).project;
+    const file = join(dir, 'Projection café.aperturecue.json');
+    await call({ action: 'save', project, path: file });
+    assert.match(await readFile(file, 'utf8'), /"path"\s*:\s*"Calibration café\.png"/);
+    const invalid = [{ x: 0, y: 0 }, { x: 1, y: 1 }, { x: 1, y: 0 }, { x: 0, y: 1 }];
+    await assert.rejects(call({ action: 'cage', project, surfaceID: id, points: invalid }), /concave|zero|invalid/i);
+    send(await openProject(file));
+    await until(async () => color(await rgb(0.5, 0.25), 0) && color(await rgb(0.5, 0.75), 2), 'PNG decoding or projection pixels did not match');
+    console.log(`PASS ${process.platform}: real WebGL geometry, original PNG, non-ASCII project/media names and relative paths`);
+
+    await js(`(() => {
+      const control = document.getElementById('output');
+      control.selectedIndex = 1; control.dispatchEvent(new Event('change'));
+    })()`);
+    await until(async () => (await rgb(0.5, 0.25)).every(v => v === 0), 'The second output leaked routed pixels');
+    await js(`(() => {
+      const control = document.getElementById('output');
+      control.selectedIndex = 0; control.dispatchEvent(new Event('change'));
+      document.getElementById('input-view').click();
+      const fields = document.querySelectorAll('#corners [data-axis="y"]');
+      fields[0].value = '0.5'; fields[1].value = '0.5';
+      document.getElementById('apply-mapping').click();
+    })()`);
+    await until(() => current().dirty, 'The UI did not commit the input crop');
+    await js("document.getElementById('output-view').click()");
+    await until(async () => color(await rgb(0.5, 0.25), 2), 'Input and output stages did not preserve the source crop');
+    await js("document.getElementById('undo').click()");
+    await until(async () => color(await rgb(0.5, 0.25), 0), 'Undo did not restore source coordinates');
+    await js("document.getElementById('redo').click()");
+    await until(async () => color(await rgb(0.5, 0.25), 2), 'Redo did not restore the crop');
+    await js("document.getElementById('save').click()");
+    await until(() => !current().dirty, 'Normal Save did not complete');
+    const reopened = await call({ action: 'open', path: file });
+    assert.equal(reopened.layers[0].input[0].y, 0.5);
+    assert.deepEqual(reopened.layers[0].output, project.surfaces[0].output);
+    console.log(`PASS ${process.platform}: output routing, distinct input crop, native editor Undo/Redo and atomic Save/reopen`);
+
+    await js("document.getElementById('present').click()");
+    await until(() => current().presenting && window.isFullScreen(), 'The native presentation window did not enter fullscreen');
+    await js("aperture.request('leavePresentation')");
+    await until(() => !current().presenting && !window.isFullScreen(), 'The native presentation window did not restore its size');
+    console.log(`PASS ${process.platform}: native fullscreen presentation and window restoration`);
+
+    const fixture = process.env.APERTURECUE_TEST_SHOW;
+    if (fixture) {
+      send(await show(fixture));
+      await until(() => js("document.getElementById('movie').readyState >= 2 && document.getElementById('movie').videoWidth === 160 && !document.getElementById('simulation').hidden"),
+        'The actual H.264 portable movie or the simulation tracks did not load', 15_000);
+      await js("(() => { const video = document.getElementById('movie'); video.muted = true; video.play().catch(() => {}); })()", true);
+      await until(() => js("document.getElementById('movie').currentTime >= 0.16"), 'Portable show playback did not advance');
+      await js("(() => { const video = document.getElementById('movie'); video.pause(); video.currentTime = 0.6; })()");
+      await until(() => js(`(() => {
+        const canvas = document.getElementById('tracks'), context = canvas.getContext('2d'), video = document.getElementById('movie');
+        return !video.seeking && Math.abs(video.currentTime - 0.6) < 0.04 &&
+          context.getImageData(5 * 18 + 2, 3, 1, 1).data[0] > 240 && context.getImageData(3 * 18 + 2, 3, 1, 1).data[0] < 80;
+      })()`), 'The simulated DMX track did not follow the portable movie seek');
+      console.log(`PASS ${process.platform}: real H.264 show playback and paused seek drive the DMX/ILDA simulator`);
+    } else console.log('SKIP portable movie fixture (APERTURECUE_TEST_SHOW is unset)');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}

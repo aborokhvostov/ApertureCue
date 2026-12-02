@@ -1,0 +1,16 @@
+{
+  "name": "aperturecue-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ApertureCue projection mapping for Windows and Linux",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "main": "src/main.mjs",
+  "engines": { "node": ">=22.12.0" },
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.mjs",
+    "package": "node scripts/package.mjs"
+  },
+  "devDependencies": { "electron": "45.6.0" }
+}
