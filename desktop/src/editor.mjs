@@ -344,7 +344,7 @@ try {
   options($('generator'), [['checker', 'Checker'], ['gradient', 'Gradient'], ['solid', 'Solid'], ['grid', 'Grid']], 'checker');
   for (const [button, action] of Object.entries({ open: 'open', save: 'save', 'open-show': 'openShow', 'close-show': 'closeShow',
     undo: 'undo', redo: 'redo', 'add-output': 'addOutput' })) $(button).addEventListener('click', () => request(action));
-  $('present').addEventListener('click', () => request('present', { display }));
+  $('present').addEventListener('click', () => request('present', { display, output }));
   $('display').addEventListener('change', event => { display = Number(event.target.value); });
   $('output').addEventListener('change', event => { output = event.target.value; resize(); });
   $('add').addEventListener('click', () => request('add', { outputID: output, shape: $('new-shape').value }));

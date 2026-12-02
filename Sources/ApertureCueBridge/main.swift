@@ -48,6 +48,7 @@ private struct DesktopDocument: Encodable {
     let project: Project
     let layers: [Layer]
     let warnings: [String]
+    let presentationIssues: [String: String]
 
     init(_ project: Project) throws {
         self.project = project
@@ -78,6 +79,25 @@ private struct DesktopDocument: Encodable {
             warnings.append("Parameter automation and timed scene recalls are preserved for the full editor. Play a baked show for those effects.")
         }
         self.warnings = warnings
+        var issues: [String: String] = [:]
+        for output in project.outputs {
+            let reason: String?
+            if project.groups.contains(where: \.composites) || !project.globalMasks.isEmpty {
+                reason = "This project uses group or global composition effects."
+            } else if output.edgeBlend != .init() {
+                reason = "This output uses edge blending."
+            } else if let model = project.liveOBJScene, model.outputID == nil || model.outputID == output.id {
+                reason = "This output contains a live 3D model."
+            } else if !project.timeline.isEmpty || !project.timelineSettings.markers.isEmpty {
+                reason = "This project uses timed automation."
+            } else if let layer = layers.first(where: { $0.enabled && $0.unsupported != nil && ($0.outputID == nil || $0.outputID == output.id) }) {
+                reason = "The layer \(layer.name) uses \(layer.unsupported ?? "an unsupported feature")."
+            } else {
+                reason = nil
+            }
+            if let reason { issues[output.id.uuidString] = reason + " Play an exported .acshow to present the full scene." }
+        }
+        presentationIssues = issues
     }
 
     private static func unsupported(_ layer: Surface, assets: [UUID: MediaAsset]) -> String? {

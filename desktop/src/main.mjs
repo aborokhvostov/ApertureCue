@@ -29,7 +29,7 @@ function clean() { return !!document && JSON.stringify(document.project) === bas
 
 function current() {
   media.begin();
-  const { project, layers, warnings } = document;
+  const { project, layers, warnings, presentationIssues } = document;
   const sources = project.assets.map(({ path, ...asset }) => {
     const local = ['image', 'video', 'audio', 'sequence'].includes(asset.kind);
     return { ...asset, url: local ? media.register(path, asset.sequence?.frames) : null };
@@ -45,7 +45,7 @@ function current() {
   const displays = screen.getAllDisplays().map(display => ({ id: display.id, name: display.label || `Display ${display.id}`,
     width: display.bounds.width, height: display.bounds.height, primary: display.id === screen.getPrimaryDisplay().id }));
   return { name: project.name, file: documentPath ? basename(documentPath) : null, outputs: project.outputs, layers,
-    sources, warnings, show, displays, presenting: !!presentation, dirty: !clean(), undo: undo.length > 0, redo: redo.length > 0 };
+    sources, warnings, presentationIssues, show, displays, presenting: !!presentation, dirty: !clean(), undo: undo.length > 0, redo: redo.length > 0 };
 }
 
 async function project(action, values = {}) {
@@ -152,6 +152,11 @@ async function command(action, values) {
     case 'present': {
       const display = screen.getAllDisplays().find(item => item.id === values.display);
       if (!display) throw new Error('Choose a connected display.');
+      if (!openedShow) {
+        if (!document.project.outputs.some(item => item.id === values.output)) throw new Error('Choose a project output.');
+        const issue = document.presentationIssues[values.output];
+        if (issue) throw new Error(issue);
+      }
       if (!presentation) {
         presentation = { display: display.id, bounds: window.getBounds() };
         window.setBounds(display.bounds);
