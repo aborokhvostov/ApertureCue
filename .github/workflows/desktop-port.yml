@@ -64,7 +64,7 @@ jobs:
         run: |
           npm ci --no-fund --no-audit
           npm test
-          npx --no-install electron --version
+          node node_modules/electron/install.js
       - name: Package and exercise Linux desktop
         if: runner.os == 'Linux'
         shell: bash

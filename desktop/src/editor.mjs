@@ -369,8 +369,10 @@ try {
   $('universe').addEventListener('change', () => updateShowTracks(true));
   movie.addEventListener('error', () => { if (state?.show) status('This media runtime could not decode the show MP4.', true); });
   movie.addEventListener('loadedmetadata', () => {
-    if (state?.show && Math.abs(movie.duration - state.show.manifest.frameCount / state.show.manifest.fps) > 0.005) {
-      movie.removeAttribute('src'); movie.load(); status('The show MP4 duration differs from its manifest.', true);
+    const manifest = state?.show?.manifest;
+    if (manifest && (movie.videoWidth !== manifest.width || movie.videoHeight !== manifest.height ||
+        !Number.isFinite(movie.duration) || Math.abs(movie.duration - manifest.frameCount / manifest.fps) > 0.005)) {
+      movie.removeAttribute('src'); movie.load(); status('The show MP4 dimensions or duration differ from its manifest.', true);
     }
   });
   overlay.addEventListener('pointerdown', event => {

@@ -62,7 +62,8 @@ export async function verifyDesktop({ window, call, openProject, show, send, cur
     project = (await call({ action: 'import', project, surfaceID: id, path: image })).project;
     const file = join(dir, 'Projection café.aperturecue.json');
     await call({ action: 'save', project, path: file });
-    assert.match(await readFile(file, 'utf8'), /"path"\s*:\s*"Calibration café\.png"/);
+    const saved = JSON.parse(await readFile(file, 'utf8'));
+    assert.equal(saved.assets[0].path.normalize('NFC'), 'Calibration café.png');
     const invalid = [{ x: 0, y: 0 }, { x: 1, y: 1 }, { x: 1, y: 0 }, { x: 0, y: 1 }];
     await assert.rejects(call({ action: 'cage', project, surfaceID: id, points: invalid }), /concave|zero|invalid/i);
     send(await openProject(file));
@@ -73,7 +74,7 @@ export async function verifyDesktop({ window, call, openProject, show, send, cur
       const control = document.getElementById('output');
       control.selectedIndex = 1; control.dispatchEvent(new Event('change'));
     })()`);
-    await until(async () => (await rgb(0.5, 0.25)).every(v => v === 0), 'The second output leaked routed pixels');
+    await until(async () => (await rgb(0.5, 0.25)).join(',') === '0,0,0', 'The second output leaked routed pixels');
     await js(`(() => {
       const control = document.getElementById('output');
       control.selectedIndex = 0; control.dispatchEvent(new Event('change'));
@@ -104,11 +105,26 @@ export async function verifyDesktop({ window, call, openProject, show, send, cur
 
     const fixture = process.env.APERTURECUE_TEST_SHOW;
     if (fixture) {
+      const diagnostics = [];
+      const debuggerSession = window.webContents.debugger;
+      debuggerSession.attach();
+      debuggerSession.on('message', (_event, method, params) => {
+        if (method.startsWith('Media.')) diagnostics.push([method, params]);
+      });
+      await debuggerSession.sendCommand('Media.enable');
       send(await show(fixture));
       await until(() => js("document.getElementById('movie').readyState >= 2 && document.getElementById('movie').videoWidth === 160 && !document.getElementById('simulation').hidden"),
         'The actual H.264 portable movie or the simulation tracks did not load', 15_000);
-      await js("(() => { const video = document.getElementById('movie'); video.muted = true; video.play().catch(() => {}); })()", true);
-      await until(() => js("document.getElementById('movie').currentTime >= 0.16"), 'Portable show playback did not advance');
+      const video = expression => js(`(() => { const video = document.getElementById('movie'); return ${expression}; })()`, true);
+      await video('Promise.race([video.play().then(() => true), new Promise(resolve => setTimeout(() => resolve(false), 3000))])');
+      try {
+        await until(() => video('video.currentTime >= 0.16'), 'Portable show playback did not advance');
+      } catch (error) {
+        const details = await video('({ time: video.currentTime, duration: video.duration, ready: video.readyState, paused: video.paused, network: video.networkState, error: video.error?.message })');
+        console.error(JSON.stringify(diagnostics.slice(-10)));
+        throw new Error(`${error.message} ${JSON.stringify(details)}`);
+      }
+      debuggerSession.detach();
       await js("(() => { const video = document.getElementById('movie'); video.pause(); video.currentTime = 0.6; })()");
       await until(() => js(`(() => {
         const canvas = document.getElementById('tracks'), context = canvas.getContext('2d'), video = document.getElementById('movie');

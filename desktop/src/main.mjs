@@ -230,8 +230,8 @@ async function createWindow() {
   await window.loadURL(page);
 }
 
-try {
-  await app.whenReady();
+app.on('window-all-closed', () => app.quit());
+app.whenReady().then(async () => {
   await createWindow();
   if (test) {
     const { verifyDesktop } = await import('../test/smoke.mjs');
@@ -239,9 +239,8 @@ try {
       send: state => window.webContents.send('desktop:state', state), current });
     app.exit(0);
   }
-} catch (error) {
+}).catch(error => {
   if (test) console.error(error);
   else dialog.showErrorBox('Could not start ApertureCue', error.message);
   app.exit(1);
-}
-app.on('window-all-closed', () => app.quit());
+});
