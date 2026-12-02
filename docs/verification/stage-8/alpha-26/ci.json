@@ -1,0 +1,22 @@
+{
+  "sourceCommit": "1d2b72ef7c4a980714dc2c0fd320c11e06ab84b2",
+  "url": "https://github.com/aborokhvostov/ApertureCue/actions/runs/46750218657",
+  "conclusion": "success",
+  "jobs": [
+    {
+      "name": "Linux portable core",
+      "conclusion": "success",
+      "toolchain": "Swift 6.0.3",
+      "xctestExecuted": 242,
+      "failures": 0
+    },
+    {
+      "name": "macOS desktop and core",
+      "conclusion": "success",
+      "toolchain": "Apple Swift 6.1.2",
+      "xctestExecuted": 242,
+      "failures": 0
+    }
+  ],
+  "macOSArchiveArtifact": "ApertureCue-macOS-1d2b72ef7c4a980714dc2c0fd320c11e06ab84b2"
+}

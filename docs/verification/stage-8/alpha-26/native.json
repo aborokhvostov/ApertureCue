@@ -1,0 +1,73 @@
+{
+  "sourceCommit": "1d2b72ef7c4a980714dc2c0fd320c11e06ab84b2",
+  "dateLocal": "2026-12-02",
+  "scope": "Optimized app freshly extracted from the release candidate ZIP",
+  "executableSHA256": "c00840fd7ac28d508f2e5b0c3e49449c2234edf36b04c42d904114a4941b4abe",
+  "modes": [
+    {
+      "mode": "structured-light-test",
+      "checks": 4,
+      "passed": true
+    },
+    {
+      "mode": "structured-light-live-test",
+      "checks": 5,
+      "passed": true
+    },
+    {
+      "mode": "live-obj-test",
+      "checks": 9,
+      "passed": true
+    },
+    {
+      "mode": "camera-calibration-test",
+      "checks": 5,
+      "passed": true
+    },
+    {
+      "mode": "composition-test",
+      "checks": 25,
+      "passed": true
+    },
+    {
+      "mode": "media-playback-test",
+      "checks": 13,
+      "passed": true
+    },
+    {
+      "mode": "led-scan-test",
+      "checks": 4,
+      "passed": true
+    },
+    {
+      "mode": "editor-test",
+      "checks": 92,
+      "passed": true
+    }
+  ],
+  "cameraSourceRegression": "Adding to an existing surface, creating a surface when there is no selection, and Undo worked in the production editor.",
+  "visibleMetal": {
+    "checkCount": 1,
+    "checks": [
+      "Pixel-sized Metal window presented two grayscale rasters with increasing drawable timestamps and closed cleanly"
+    ],
+    "elapsedSeconds": 2.135249083279632,
+    "hardwareVerification": false,
+    "metrics": {
+      "displayRaster": [
+        3420,
+        2224
+      ],
+      "displayTimestampDeltaSeconds": 0.14999900001566857,
+      "grid": [
+        107,
+        70
+      ],
+      "projectorCellPixels": 32,
+      "scope": "Two visible application drawables; no camera, optical sensor or physical projector"
+    },
+    "passed": true,
+    "timestampUTC": "2026-12-02T15:49:02Z"
+  },
+  "hardwareVerification": false
+}

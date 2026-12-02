@@ -1,0 +1,19 @@
+{
+  "sourceCommit": "1d2b72ef7c4a980714dc2c0fd320c11e06ab84b2",
+  "dateLocal": "2026-12-02",
+  "scope": "Native AppKit scanner setup in extracted release candidate",
+  "executableSHA256": "c00840fd7ac28d508f2e5b0c3e49449c2234edf36b04c42d904114a4941b4abe",
+  "checks": [
+    "Opened File → Structured light scanner → Automatic capture in the built-in test demo.",
+    "Verified all six cell sizes and the one-pixel default.",
+    "Selected 32 × 32 pixels and confirmed the selection label and 250 ms settling time.",
+    "Cancelled setup and returned to the unedited demo."
+  ],
+  "cameraOpened": false,
+  "hardwareVerification": false,
+  "rigAvailability": {
+    "externalDisplayCount": 0,
+    "cameraDeviceCount": 2,
+    "opticalRun": "pending external projector"
+  }
+}

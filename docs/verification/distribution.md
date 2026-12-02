@@ -371,3 +371,9 @@ Alpha 25 was published on 29 November 2026 Europe/Moscow from `4bf24a54ae35b498b
 The 52-entry macOS 13+ Apple Silicon ZIP is 3,699,291 bytes. Its SHA-256 is `7ce1589bf0b8d82173aed8f1f66ea4cf820fa722590d934967a95472bed60b20`. CRC, safe paths, app signature and original fixture bytes passed. GitHub confirmed the source tag and both asset sizes and digests. [Archive evidence](stage-8/alpha-25/archive.json) · [Publication evidence](stage-8/alpha-25/release.json)
 
 The automatic scanner with synthetic inputs, offline PNG scanner and live OBJ passed from a fresh extraction. A separate foreground test presented two 3420×2224 grayscale Metal drawables from the extracted app and obtained two increasing presentation timestamps. The physical projector and camera were outside those checks. [Native checks](stage-8/alpha-25/native.json) · [Foreground test](stage-8/alpha-25/visible-presenter.json)
+
+## Alpha 26 candidate
+
+The Apple Silicon candidate is the native archive produced for `1d2b72ef7c4a980714dc2c0fd320c11e06ab84b2` by GitHub Actions. The macOS and Linux jobs passed 242 XCTest each. The 52-entry ZIP is 3,839,907 bytes and has SHA-256 `cd475efa5a49f22131baee58b39d72413e4eb18a3c39c9d234f2160363579654`. The ad hoc bundle signature passed verification after extraction. [CI](stage-8/alpha-26/ci.json) · [Archive](stage-8/alpha-26/archive.json)
+
+The extracted app passed eight software modes, including 92 editor checks and coarse scanner acquisition and re-decode. Metal separately confirmed two coarse patterns on the built-in display. The native dialog exposed all six cell sizes and accepted 32×32. The projector was unavailable during this candidate pass. The physical run and prerelease publication remain pending. [Native checks](stage-8/alpha-26/native.json) · [Manual setup](stage-8/alpha-26/manual.json)

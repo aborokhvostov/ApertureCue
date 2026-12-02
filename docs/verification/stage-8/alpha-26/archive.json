@@ -1,0 +1,13 @@
+{
+  "sourceCommit": "1d2b72ef7c4a980714dc2c0fd320c11e06ab84b2",
+  "asset": "ApertureCue-macOS-arm64.zip",
+  "sizeBytes": 3839907,
+  "sha256": "cd475efa5a49f22131baee58b39d72413e4eb18a3c39c9d234f2160363579654",
+  "contents": 52,
+  "executableSHA256": "c00840fd7ac28d508f2e5b0c3e49449c2234edf36b04c42d904114a4941b4abe",
+  "architecture": "arm64",
+  "minimumMacOS": "13.0",
+  "signature": "ad hoc, valid after extraction",
+  "notarized": false,
+  "distribution": "local release candidate from exact-source CI artifact"
+}
