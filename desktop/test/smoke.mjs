@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
@@ -107,8 +107,31 @@ export async function verifyDesktop({ window, call, openProject, show, send, cur
     await until(() => !current().presenting && !window.isFullScreen(), 'The native presentation window did not restore its size');
     console.log(`PASS ${process.platform}: native fullscreen presentation and window restoration`);
 
+    await js(`(() => {
+      const canvas = document.getElementById('preview');
+      const loss = canvas.getContext('webgl2').getExtension('WEBGL_lose_context');
+      canvas.addEventListener('webglcontextlost', () => setTimeout(() => loss.restoreContext(), 100), { once: true });
+      loss.loseContext();
+    })()`);
+    await until(async () => await js("document.getElementById('status').textContent === 'Graphics preview restored.'") && color(await rgb(0.5, 0.25), 2),
+      'A lost WebGL context did not restore the project and media', 15_000);
+    console.log(`PASS ${process.platform}: forced loss and recovery of WebGL resources`);
+
     const fixture = process.env.APERTURECUE_TEST_SHOW;
     if (fixture) {
+      const clip = join(dir, 'Original show.mp4');
+      await copyFile(join(fixture, 'video.mp4'), clip);
+      const withVideo = await call({ action: 'import', project: reopened.project, surfaceID: id, path: clip });
+      await call({ action: 'save', project: withVideo.project, path: file });
+      send(await openProject(file));
+      await until(async () => color(await rgb(0.5, 0.25), 0), 'The editor did not draw the original video as a WebGL texture', 15_000);
+      await js(`(() => {
+        const transport = document.getElementById('time');
+        transport.value = '0.6'; transport.dispatchEvent(new Event('input'));
+      })()`);
+      await until(async () => color(await rgb(0.5, 0.25), 2), 'Scrubbing the editor did not update the mapped video frame');
+      console.log(`PASS ${process.platform}: real video source projected through WebGL and scrubbed in the editor`);
+
       const diagnostics = [];
       const debuggerSession = window.webContents.debugger;
       debuggerSession.attach();
@@ -143,6 +166,24 @@ export async function verifyDesktop({ window, call, openProject, show, send, cur
       if (audio !== null) {
         assert.ok(audio > 0, 'The original AAC sound did not decode');
         console.log(`PASS ${process.platform}: portable movie decoded ${audio} bytes of AAC audio`);
+      }
+      const soak = Number(process.env.APERTURECUE_TEST_SOAK_SECONDS ?? 0);
+      assert.ok(Number.isInteger(soak) && soak >= 0 && soak <= 8 * 3600, 'Invalid portable playback soak duration');
+      if (soak > 0) {
+        await video('(() => { video.loop = true; video.muted = true; return video.play().then(() => true); })()');
+        const counters = () => video(`(() => { const quality = video.getVideoPlaybackQuality();
+          return { frames: quality.totalVideoFrames, dropped: quality.droppedVideoFrames, error: video.error?.message }; })()`);
+        const initial = await counters();
+        let previous = initial;
+        for (let elapsed = 0; elapsed < soak; elapsed += 5) {
+          await delay(Math.min(5, soak - elapsed) * 1000);
+          const latest = await counters();
+          assert.ok(!latest.error && latest.frames > previous.frames && latest.frames > latest.dropped,
+            `Portable playback stalled during soak at ${elapsed}s: ${JSON.stringify(latest)}`);
+          previous = latest;
+        }
+        await video('video.pause()');
+        console.log(`PASS ${process.platform}: ${soak}s repeated playback, ${previous.frames - initial.frames} frames, ${previous.dropped - initial.dropped} dropped`);
       }
     } else console.log('SKIP portable movie fixture (APERTURECUE_TEST_SHOW is unset)');
   } finally {

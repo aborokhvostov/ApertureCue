@@ -72,7 +72,7 @@ function apply(next) {
   $('present').disabled = display == null || (!state.show && !output);
   options($('display'), state.displays.map(item => [item.id, `${item.name} · ${item.width}×${item.height}`]), display);
   options($('output'), state.outputs.map(item => [item.id, item.name]), output);
-  if (geometryChanged) renderer.prepare(state.layers);
+  if (geometryChanged && !graphicsLost) renderer.prepare(state.layers);
   $('editor').hidden = !!state.show;
   $('show').hidden = !state.show;
   applyShow(state.show);
