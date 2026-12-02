@@ -10,6 +10,7 @@ const sources = new Map();
 let state, renderer, selected, output, display, input = false, drag, dirtyRender = true;
 let isPlaying = false, paused = 0, startTime = 0, showKey, lightTrack, vectorTrack;
 let showGeneration = 0, showFrame = -1, busy = false;
+let graphicsLost = false;
 
 function status(message, failed = false) {
   $('status').textContent = message;
@@ -258,7 +259,7 @@ function editableView(layers) {
 }
 
 function draw() {
-  if (state && !state.show) {
+  if (state && !state.show && !graphicsLost) {
     const layers = editableView(state.layers.filter(layer => !layer.outputID || layer.outputID === output));
     const needed = new Set(layers.filter(layer => layer.enabled && !layer.unsupported).map(layer => layer.assetID).filter(Boolean));
     const position = time(), longest = updateMedia(position, needed);
@@ -339,7 +340,22 @@ function editLayer(values) { if (selected) request('edit', { surfaceID: selected
 
 try {
   renderer = new ProjectRenderer(canvas);
-  canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); status('The graphics context was lost. Reopen ApertureCue to restore the preview.', true); });
+  canvas.addEventListener('webglcontextlost', event => {
+    event.preventDefault();
+    graphicsLost = true;
+    for (const entry of sources.values()) retire(entry);
+    sources.clear();
+    status('The graphics context was lost. Waiting for it to recover.', true);
+  });
+  canvas.addEventListener('webglcontextrestored', () => {
+    try {
+      renderer = new ProjectRenderer(canvas);
+      if (state) renderer.prepare(state.layers);
+      graphicsLost = false;
+      dirtyRender = true;
+      status('Graphics preview restored.');
+    } catch (error) { status(error.message, true); }
+  });
   options($('new-shape'), kinds, 'quad');
   options($('generator'), [['checker', 'Checker'], ['gradient', 'Gradient'], ['solid', 'Solid'], ['grid', 'Grid']], 'checker');
   for (const [button, action] of Object.entries({ open: 'open', save: 'save', 'open-show': 'openShow', 'close-show': 'closeShow',

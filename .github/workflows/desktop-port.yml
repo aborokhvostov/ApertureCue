@@ -67,6 +67,7 @@ jobs:
           node node_modules/electron/install.js
       - name: Package and exercise Linux desktop
         if: runner.os == 'Linux'
+        timeout-minutes: 7
         shell: bash
         run: |
           set -euxo pipefail
@@ -81,11 +82,12 @@ jobs:
           echo "$FIXTURE_SHA  $RUNNER_TEMP/example.zip" | sha256sum -c --strict
           unzip -q "$RUNNER_TEMP/example.zip" -d "$RUNNER_TEMP/show"
           export APERTURECUE_TEST_SHOW="$RUNNER_TEMP/show/Verified.acshow"
-          xvfb-run -a -s '-screen 0 1280x800x24' bash -c 'openbox >/dev/null 2>&1 & exec "$@"' -- \
-            "$pkg/ApertureCue" --enable-unsafe-swiftshader --desktop-self-test
+          dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' bash -c 'openbox >/dev/null 2>&1 & exec "$@"' -- \
+            "$pkg/ApertureCue" --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --desktop-self-test
           tar -C "$RUNNER_TEMP" -czf "$RUNNER_TEMP/ApertureCue-linux-x64.tar.gz" ApertureCue-linux-x64
       - name: Package and exercise Windows desktop
         if: runner.os == 'Windows'
+        timeout-minutes: 7
         shell: pwsh
         run: |
           $location = Join-Path $env:RUNNER_TEMP 'ApertureCue-windows-x64'
@@ -97,7 +99,7 @@ jobs:
           if ((Get-FileHash -Path $fixture -Algorithm SHA256).Hash.ToLowerInvariant() -ne $env:FIXTURE_SHA) { throw 'Show fixture digest mismatch' }
           Expand-Archive -Path $fixture -DestinationPath (Join-Path $env:RUNNER_TEMP 'show')
           $env:APERTURECUE_TEST_SHOW = Join-Path $env:RUNNER_TEMP 'show/Verified.acshow'
-          $process = Start-Process -FilePath (Join-Path $location 'ApertureCue.exe') -ArgumentList '--enable-unsafe-swiftshader','--desktop-self-test' -Wait -PassThru -NoNewWindow
+          $process = Start-Process -FilePath (Join-Path $location 'ApertureCue.exe') -ArgumentList '--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--desktop-self-test' -Wait -PassThru -NoNewWindow
           if ($process.ExitCode -ne 0) { exit $process.ExitCode }
           Compress-Archive -Path $location -DestinationPath (Join-Path $env:RUNNER_TEMP 'ApertureCue-windows-x64.zip')
       - name: Archive verified desktop build

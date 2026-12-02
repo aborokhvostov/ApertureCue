@@ -59,6 +59,7 @@ export async function verifyDesktop({ window, call, openProject, show, send, cur
     project.surfaces[0].output = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
     project.surfaces[0].outputID = project.outputs[0].id;
     project = (await call({ action: 'addOutput', project })).project;
+    project.outputs[1].edgeBlend.left = 0.1;
     project = (await call({ action: 'import', project, surfaceID: id, path: image })).project;
     const file = join(dir, 'Projection café.aperturecue.json');
     await call({ action: 'save', project, path: file });
@@ -75,6 +76,9 @@ export async function verifyDesktop({ window, call, openProject, show, send, cur
       control.selectedIndex = 1; control.dispatchEvent(new Event('change'));
     })()`);
     await until(async () => (await rgb(0.5, 0.25)).join(',') === '0,0,0', 'The second output leaked routed pixels');
+    await js("document.getElementById('present').click()");
+    await until(() => js("document.getElementById('status').textContent.includes('uses edge blending')"), 'The UI did not refuse an unsupported output');
+    assert.equal(current().presenting, false);
     await js(`(() => {
       const control = document.getElementById('output');
       control.selectedIndex = 0; control.dispatchEvent(new Event('change'));
@@ -128,10 +132,18 @@ export async function verifyDesktop({ window, call, openProject, show, send, cur
       await js("(() => { const video = document.getElementById('movie'); video.pause(); video.currentTime = 0.6; })()");
       await until(() => js(`(() => {
         const canvas = document.getElementById('tracks'), context = canvas.getContext('2d'), video = document.getElementById('movie');
-        return !video.seeking && Math.abs(video.currentTime - 0.6) < 0.04 &&
-          context.getImageData(5 * 18 + 2, 3, 1, 1).data[0] > 240 && context.getImageData(3 * 18 + 2, 3, 1, 1).data[0] < 80;
-      })()`), 'The simulated DMX track did not follow the portable movie seek');
+        if (video.seeking || Math.abs(video.currentTime - 0.6) >= 0.04 ||
+            context.getImageData(5 * 18 + 2, 3, 1, 1).data[0] <= 240 || context.getImageData(3 * 18 + 2, 3, 1, 1).data[0] >= 80) return false;
+        const vector = context.getImageData(canvas.width * 0.6, 0, canvas.width * 0.4, canvas.height).data;
+        for (let i = 0; i < vector.length; i += 4) if (vector[i] > 120 && vector[i + 1] > 120 && vector[i + 2] < 80) return true;
+        return false;
+      })()`), 'The simulated DMX and yellow ILDA stroke did not follow the portable movie seek');
       console.log(`PASS ${process.platform}: real H.264 show playback and paused seek drive the DMX/ILDA simulator`);
+      const audio = await video('video.webkitAudioDecodedByteCount ?? null');
+      if (audio !== null) {
+        assert.ok(audio > 0, 'The original AAC sound did not decode');
+        console.log(`PASS ${process.platform}: portable movie decoded ${audio} bytes of AAC audio`);
+      }
     } else console.log('SKIP portable movie fixture (APERTURECUE_TEST_SHOW is unset)');
   } finally {
     await rm(dir, { recursive: true, force: true });
