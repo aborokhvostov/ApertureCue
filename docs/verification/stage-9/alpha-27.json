@@ -1,0 +1,42 @@
+{
+  "dateLocal": "2026-12-02",
+  "sourceCommit": "ba1820b226716d1171d4247f86f59360d54a16ec",
+  "ci": {
+    "run": 46958854171,
+    "url": "https://github.com/aborokhvostov/ApertureCue/actions/runs/46958854171",
+    "verifiedAttempt": 2,
+    "firstAttempt": "The macOS job was cancelled in the queue because hosted macOS arm64 capacity did not acquire it.",
+    "result": "success",
+    "macOSXCTest": { "count": 244, "failures": 0 },
+    "linuxXCTest": { "count": 244, "failures": 0 }
+  },
+  "archive": {
+    "name": "ApertureCue-macOS-arm64.zip",
+    "sizeBytes": 4107538,
+    "sha256": "6df29b33a6b519701b3793002936502eede0ccef11757c9f463aad7ea7fd444d",
+    "executableSHA256": "016f2b5b17444da12c5574950146823210db63a5cfe9eb92b87ee3afa54fad43",
+    "architecture": "arm64",
+    "bundleBuild": 27,
+    "strictAdHocSignatureAndZIPCRC": "verified"
+  },
+  "extractedArchive": {
+    "system": "macOS 26.6.2, Apple M2",
+    "portableShow": 5,
+    "offlineVideo": 9,
+    "editor": 92,
+    "editorRetry": "The first attempt did not receive the ordinary-media texture for an imported SVG before its deadline. A separate run of the same executable passed all 92 checks.",
+    "lightEngineLocalhost": 5,
+    "materialProviderHTTPAndMetal": "passed"
+  },
+  "publication": {
+    "tag": "v0.1.0-alpha.27",
+    "url": "https://github.com/aborokhvostov/ApertureCue/releases/tag/v0.1.0-alpha.27",
+    "prerelease": true,
+    "tagCommitAndAllFourAssetDigestsVerified": true,
+    "exampleShowZipSHA256": "04f197dc7ed4ed3f2f04fba72bb6584d91dc077105bfd8e88373e0eecbb55d57",
+    "sampleMP4SHA256": "80d72fb329a6c3ded68ecffc893338a3be7950dae0fe45da2151cde91cd52ae7",
+    "checksumManifestSHA256": "cc5ea012d4dfc4a12f8e21061ca3dc075697323b02058b065fb266c490cb130a"
+  },
+  "hardware": [],
+  "deferred": ["Projector USB playback", "physical DMX and DAC", "inter-device synchronization", "long-duration throughput"]
+}

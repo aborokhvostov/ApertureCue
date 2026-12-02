@@ -1,0 +1,26 @@
+{
+  "dateLocal": "2026-12-02",
+  "sourceCommit": "ba1820b226716d1171d4247f86f59360d54a16ec",
+  "earlierCandidate": {
+    "sourceCommit": "aaa8a786684bf5fa31f1be34c899ad495d050547",
+    "ciRun": 46953037707,
+    "observation": "The extracted CI build reopened and sought the portable show, but the hidden AVPlayer did not advance within two test attempts on the local Mac."
+  },
+  "implementation": "The local-file player starts without streaming buffer estimates. The acceptance check waits for the actual AVPlayerItem ready state, ignores transient non-finite timestamps and measures advancement of the real player clock.",
+  "automated": {
+    "independentNativeRuns": 3,
+    "additionalSwiftPMNativeRuns": 1,
+    "portableShowChecksPerRun": 5,
+    "extractedDevelopmentArchive": {
+      "signatureAndArchiveCRC": "passed",
+      "portableShow": 5,
+      "offlineVideo": 9,
+      "materialProvider": "passed on a standalone retry after one process timeout"
+    }
+  },
+  "artifacts": {
+    "nativeExecutableSHA256": "aa617b6c666e4af2a0d0990ee096b73081746b6abc024cbdecf15f884077f897",
+    "localDevelopmentZipSHA256": "558bbf92208da6f4b3d48f9d95b36225f38bbec97c8f5b0bd2ac290baf6aeafb"
+  },
+  "hardware": []
+}
