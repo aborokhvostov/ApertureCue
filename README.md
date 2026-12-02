@@ -50,6 +50,12 @@ calibrated OBJ projection as editable surfaces. [Workflow and example](docs/came
 
 **File → Live OBJ lighting…** applies ambient and directional light using authored OBJ normals and geometric fallbacks. **File → Structured light scanner → Automatic capture…** presents Gray-code patterns on a selected display, captures settled camera frames, and saves a camera-to-projector map. [OBJ lighting](docs/live-obj.md#освещение-модели) · [Scanner workflow](docs/structured-light.md)
 
+**File → Export Video…** renders one output and timeline range to H.264 MP4 with montages, scheduled scene recalls and optional stereo AAC. [Offline video workflow and limits](docs/offline-video.md)
+
+**File → Export Portable Show…** can add stereo WAVE, sampled fixture levels and ILDA stroke centerlines to a relocatable `.acshow` folder. **File → Play Portable Show…** plays the movie and synchronizes the light and vector simulators to its clock. [Portable show workflow and format](docs/portable-show.md)
+
+**File → Generate Material…** can use an optional local provider. The base app works independently of the provider. [Provider contract](docs/material-provider.md)
+
 [Download the Apple Silicon development build (alpha 25)](https://github.com/aborokhvostov/ApertureCue/releases/tag/v0.1.0-alpha.25). The archive includes the live OBJ exercise, calibration files and original demos. The app uses ad hoc signing without notarization. [Archive verification and checksum](docs/verification/distribution.md#alpha-25)
 
 Alpha 20 passed 215 XCTest each on macOS and Linux. The optimized app passed 29 modes, with 10 repeated from the ZIP and a separate Syphon interoperability test. [GitHub Actions](https://github.com/aborokhvostov/ApertureCue/actions/runs/45968409998) · [Stage 7 evidence](docs/stage-7-completion.md)
@@ -122,6 +128,8 @@ dist/ApertureCue.app/Contents/MacOS/ApertureCue --camera-calibration-test
 dist/ApertureCue.app/Contents/MacOS/ApertureCue --live-obj-test
 dist/ApertureCue.app/Contents/MacOS/ApertureCue --structured-light-test
 dist/ApertureCue.app/Contents/MacOS/ApertureCue --structured-light-live-test
+dist/ApertureCue.app/Contents/MacOS/ApertureCue --offline-video-test
+dist/ApertureCue.app/Contents/MacOS/ApertureCue --portable-show-test
 dist/ApertureCue.app/Contents/MacOS/ApertureCue --live-composition-test
 dist/ApertureCue.app/Contents/MacOS/ApertureCue --live-editor-test
 dist/ApertureCue.app/Contents/MacOS/ApertureCue --protocol-loopback
@@ -146,6 +154,9 @@ dist/ApertureCue.app/Contents/MacOS/ApertureCue --show-control-test
 dist/ApertureCue.app/Contents/MacOS/ApertureCue --montage-test
 dist/ApertureCue.app/Contents/MacOS/ApertureCue --benchmark
 ```
+
+`--offline-video-test` encodes and decodes original audiovisual fixtures. Pass a new `.mp4` path after the flag to retain the verified montage and scenes with stereo AAC.
+`--portable-show-test` checks export, relocation, WAV/DMX/ILDA round-trip and AVPlayer timing. Pass a new `.acshow` path to retain its generated fixture. The separate localhost provider test runs with `python3 scripts/test-material-provider.py dist/ApertureCue.app/Contents/MacOS/ApertureCue`.
 
 The scanner's visible, camera-free display test opens an AppKit test window and presents two grayscale patterns. Bring the test window forward if macOS leaves it in the background.
 

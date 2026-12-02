@@ -21,6 +21,13 @@ struct MediaFrameResource {
     var uv:MediaUVTransform = .identity
     var owners:[AnyObject]=[]
     var blend: MediaFrameBlend?
+
+    mutating func blend(with incoming: MediaFrameResource, weight: Double) {
+        blend = MediaFrameBlend(texture: incoming.texture, uv: incoming.uv, weight: Float(weight))
+        wrappers += incoming.wrappers
+        buffers += incoming.buffers
+        owners += incoming.owners
+    }
 }
 struct MediaFrameResources:@unchecked Sendable {
     let textures:[UUID:MTLTexture]

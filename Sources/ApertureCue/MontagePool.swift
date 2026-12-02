@@ -4,6 +4,18 @@ import Metal
 import CoreVideo
 import MappingCore
 
+extension MontageDecodedFrame {
+    func makeResource(cache: CVMetalTextureCache) -> MediaFrameResource? {
+        var wrapper: CVMetalTexture?
+        let width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer)
+        let status = CVMetalTextureCacheCreateTextureFromImage(kCFAllocatorDefault, cache, buffer, nil,
+                                                               .bgra8Unorm, width, height, 0, &wrapper)
+        guard status == kCVReturnSuccess, let wrapper, let texture = CVMetalTextureGetTexture(wrapper),
+              let uv = try? MediaUVTransform.video(transform, size: naturalSize, pixelWidth: width, pixelHeight: height) else { return nil }
+        return MediaFrameResource(texture: texture, wrappers: [wrapper], buffers: [buffer], uv: uv)
+    }
+}
+
 /// A fixed decoder slot coalesces requests. Leases invalidate old async work;
 /// readers are never cancelled concurrently from the presentation thread.
 final class MontageVideoSlot {
@@ -68,15 +80,9 @@ final class MontageVideoSlot {
         guard let frame,let epoch else {return nil}
         guard Self.permitsFrame(frame,time:requestedTime,playing:playing,backward:backward,rate:abs(epoch.clip.rate)),frame.end>epoch.clip.sourceIn,frame.pts<epoch.clip.sourceOut else {return nil}
         if resourceFrame === frame {return resource}
-        var wrapper:CVMetalTexture?
-        let buffer=frame.buffer
-        let status=CVMetalTextureCacheCreateTextureFromImage(kCFAllocatorDefault,cache,buffer,nil,.bgra8Unorm,
-            CVPixelBufferGetWidth(buffer),CVPixelBufferGetHeight(buffer),0,&wrapper)
-        guard status==kCVReturnSuccess,let wrapper,let texture=CVMetalTextureGetTexture(wrapper),
-              let uv=try? MediaUVTransform.video(frame.transform,size:frame.naturalSize,pixelWidth:CVPixelBufferGetWidth(buffer),pixelHeight:CVPixelBufferGetHeight(buffer)) else {
+        guard let accepted = frame.makeResource(cache: cache) else {
             message="Video texture/presentation transform unavailable";return nil
         }
-        let accepted=MediaFrameResource(texture:texture,wrappers:[wrapper],buffers:[buffer],uv:uv)
         resource=accepted;resourceFrame=frame;return accepted
     }
 }
@@ -243,10 +249,7 @@ final class MontagePool: VirtualMediaFrames {
         var combined = first ?? empty
         if weight > 0 {
             let incoming = second ?? empty
-            combined.blend = MediaFrameBlend(texture: incoming.texture, uv: incoming.uv, weight: Float(weight))
-            combined.wrappers += incoming.wrappers
-            combined.buffers += incoming.buffers
-            combined.owners += incoming.owners
+            combined.blend(with: incoming, weight: weight)
         }
         frames[id] = combined
     }

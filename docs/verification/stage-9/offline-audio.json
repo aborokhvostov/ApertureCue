@@ -1,0 +1,48 @@
+{
+  "dateLocal": "2026-12-02",
+  "baseCommit": "004c2cd",
+  "build": "Local arm64 macOS development build, Swift -Onone, valid ad hoc signature",
+  "executableSHA256": "e84480c5960ad6bcfc234a0002ce4a3635b587d4ed120f94375e24ad80f671b8",
+  "implementation": "Production offscreen Metal composition, timestamp-aware local PCM decoder, and AVFoundation H.264/AAC MP4 writer.",
+  "automated": {
+    "offlineVideoTest": {
+      "passed": 6,
+      "checks": [
+        "Decoded H.264 frame count, timestamps, duration and dimensions",
+        "Selected output, image sequence, movie pixels and scalar timeline automation",
+        "Repeated silent export produces identical sampled pixels and timestamps",
+        "Missing input and cancellation preserve the destination and remove staging",
+        "A single 48 kHz stereo AAC track starts at zero and decodes to 48000 contiguous PCM frames. A movie tone/channel change aligns with the visual cut at 0.5 seconds. A separate mono track is mixed into the right channel with the saved gain. Muted, duplicate and other-output assignments add no unintended sound.",
+        "Turning audio off preserves the decoded video pixels and timestamps"
+      ]
+    },
+    "audioTestPassed": 15,
+    "mediaPlaybackTestPassed": 13,
+    "coreStandalone": {
+      "methods": 242,
+      "failedAssertions": 0
+    }
+  },
+  "fixture": {
+    "name": "ApertureCue-export-with-audio.mp4",
+    "sizeBytes": 8176,
+    "sha256": "ca9596d2286808de4c4cc20e31051cb12ac21c30fe1858ba02e9073acbbee69b",
+    "resolution": [160, 96],
+    "fps": 10,
+    "frames": 10,
+    "sourceTimelineStartSeconds": 0.5,
+    "durationSeconds": 1,
+    "audioTracks": 1,
+    "audioCodec": "AAC",
+    "audioChannels": 2,
+    "audioSampleRateHz": 48000,
+    "origin": "Generated colors, image sequence and sine tones in a temporary project."
+  },
+  "manual": [],
+  "hardware": [],
+  "pending": [
+    "Projector USB playback and audio output",
+    "Full-resolution and long-duration export performance",
+    "Optimized release assembly and CI for this change"
+  ]
+}

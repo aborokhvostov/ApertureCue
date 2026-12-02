@@ -1,0 +1,25 @@
+{
+  "dateLocal": "2026-12-02",
+  "baseCommit": "004c2cd",
+  "build": "Local Swift 6.4.2 development build, Apple Silicon, macOS 26.6.2, verified ad hoc signature",
+  "verifiedPortableBuildExecutableSHA256": "f69e8f15fe797dbd72f2d2e4a34b3471de4e01da5ced0a4377ac951685263e9e",
+  "automated": {
+    "standaloneCore": { "tests": 244, "failedAssertions": 0 },
+    "swiftPMXCTestMacOS": { "tests": 244, "failures": 0 },
+    "portableShowChecks": 5,
+    "observations": [
+      "A renamed and relocated .acshow opens after the original tone file is deleted. The WAV contains the expected stereo 330 Hz tone and exact 48000 PCM frames.",
+      "DMX universe 1 changes from red to blue at frame 9 of 20. The excluded output's universe is absent. IDTF stroke color changes at the same frame and blanking is preserved.",
+      "The real muted AVPlayer seeks to frame 12, restores frame 0 and advances after playback starts.",
+      "Invalid manifest and cancellation leave no partial published package.",
+      "A 29 fps export preserves a duration of 3/29 seconds with a rounded 48 kHz audio sample count. Optional light and vector tracks can be omitted."
+    ],
+    "earlierDevelopmentBuild": {
+      "offlineVideoChecks": 9,
+      "materialProviderLoopbackAndMetal": "passed"
+    }
+  },
+  "manual": [],
+  "hardware": [],
+  "open": ["Projector USB playback", "physical DMX/DAC", "cross-device synchronization", "provider model quality"]
+}

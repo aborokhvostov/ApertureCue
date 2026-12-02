@@ -838,7 +838,7 @@ enum SelfTest {
         try png.write(to: url, options: .atomic)
     }
 
-    private static func makeMovie(at url: URL) throws {
+    static func makeMovie(at url: URL) throws {
         // Remove only this generated QA file when rerunning the same test.
         if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)

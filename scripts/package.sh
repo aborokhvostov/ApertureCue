@@ -56,6 +56,10 @@ Media/Media.aperturecue.json demonstrates frozen image sequences, independent
 source transport and reverse ping-pong. Open Sources in the Media library.
 Its original stereo tone asset is unassigned and volume 0. Assign it to a
 surface and choose the intended volume/route when you want audio.
+File > Export Video renders the selected range with montages, scene recalls
+and stereo AAC. Export Portable Show adds the PCM mix and optional light and
+vector files. To play the resulting .acshow folder, use File > Play Portable Show.
+The light and vector panes are simulations. See docs/portable-show.md in the source.
 
 This locally ad hoc signed build is not notarized. Source and complete
 build instructions: https://github.com/aborokhvostov/ApertureCue

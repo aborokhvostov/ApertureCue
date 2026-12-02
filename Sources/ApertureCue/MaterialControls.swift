@@ -175,7 +175,7 @@ extension EditorController {
 }
 
 @MainActor
-private func materialTextArea(_ value: String,height: CGFloat) -> (NSScrollView,NSTextView) {
+func materialTextArea(_ value: String,height: CGFloat) -> (NSScrollView,NSTextView) {
     let text=NSTextView(frame:NSRect(x:0,y:0,width:450,height:height))
     text.string=value;text.isRichText=false;text.isAutomaticQuoteSubstitutionEnabled=false
     text.isAutomaticDashSubstitutionEnabled=false;text.font=NSFont.monospacedSystemFont(ofSize:11,weight:.regular)

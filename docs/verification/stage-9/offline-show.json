@@ -1,0 +1,54 @@
+{
+  "dateLocal": "2026-12-02",
+  "baseCommit": "004c2cd",
+  "build": "Local arm64 macOS development build, Swift -Onone, valid ad hoc signature",
+  "executableSHA256": "49e9fb12873870ba6d65339d61e0b1f55b5fe69b9d84dbda44d9f4d9e9c2cfd6",
+  "implementation": "Production offscreen Metal composition, montage PTS readers and cue interpolation. AVFoundation muxes independently fed H.264 and AAC inputs on the same export clock.",
+  "automated": {
+    "offlineVideoTestPassed": 9,
+    "offlineVideoTestFromExtractedZipPassed": 9,
+    "montageTestPassed": 29,
+    "showControlTestPassed": 5,
+    "audioTestPassed": 15,
+    "mediaPlaybackTestPassed": 13,
+    "coreStandalone": {
+      "methods": 242,
+      "failedAssertions": 0
+    }
+  },
+  "observations": [
+    "The first two-second fixture exposed H.264 input backpressure with serial video and audio writes. After independent feeds were introduced, the same fixture passed in the development bundle and from the ZIP.",
+    "A marker before the selected range activates the montage by frame zero. Decoded pixels cover forward and reverse movie clips of the same source, picture crossfade, an image and a transparent gap.",
+    "A marker between two video frames recalls a full scene and switches the audio route on the PCM clock. A selective eased cue changes both picture and soundtrack, then follows to the closing scene.",
+    "The AAC track decodes to 96000 contiguous stereo PCM frames. Frequency measurements detect the embedded movie track, a separate audio-lane crossfade and silence after the closing scene.",
+    "A missing image that becomes needed after an earlier scene recall aborts the export while preserving the existing destination. Cancellation and the audio opt-out also passed."
+  ],
+  "fixture": {
+    "name": "ApertureCue-show-with-audio.mp4",
+    "sizeBytes": 11464,
+    "sha256": "4ef00c20423c624b83cd45cc65f5ac5b80537b7016ee77e2346b4819c31f9954",
+    "resolution": [160, 96],
+    "fps": 20,
+    "frames": 40,
+    "sourceTimelineStartSeconds": 0.24,
+    "durationSeconds": 2,
+    "audioCodec": "AAC",
+    "audioTracks": 1,
+    "audioChannels": 2,
+    "audioSampleRateHz": 48000,
+    "origin": "Generated colors, one title image and sine tones in a temporary project."
+  },
+  "archive": {
+    "name": "ApertureCue-stage9-macOS-arm64.zip",
+    "sizeBytes": 5241415,
+    "sha256": "e3310ab1d0f224d7c8179bf417d9b6afef5ad7c6c9f204ab8b0f5168f5406804",
+    "extractedSignatureVerified": true
+  },
+  "manual": [],
+  "hardware": [],
+  "pending": [
+    "Projector USB playback and audio output",
+    "Full-resolution and long-duration export performance",
+    "Optimized release and exact-source CI for this increment"
+  ]
+}

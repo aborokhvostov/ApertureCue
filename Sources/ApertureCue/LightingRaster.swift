@@ -9,15 +9,19 @@ struct LightingRaster {
     private let width: Int
     private let height: Int
     private let stride: Int
+    private let red: Int
+    private let blue: Int
     private let integral: [SIMD3<Int32>]
 
-    init?(_ image: NSBitmapImageRep, withArea: Bool) {
+    init?(_ image: NSBitmapImageRep, withArea: Bool, bgra: Bool = false) {
         guard let data = image.bitmapData, image.pixelsWide > 0, image.pixelsHigh > 0 else { return nil }
         self.image = image
         bytes = data
         width = image.pixelsWide
         height = image.pixelsHigh
         stride = image.bytesPerRow
+        red = bgra ? 2 : 0
+        blue = bgra ? 0 : 2
         guard withArea else { integral = []; return }
         let pitch = width + 1
         var sums = Array(repeating: SIMD3<Int32>.zero, count: pitch * (height + 1))
@@ -25,7 +29,7 @@ struct LightingRaster {
             var row = SIMD3<Int32>.zero
             for x in 0..<width {
                 let offset = y * stride + x * 4
-                row = row &+ SIMD3(Int32(data[offset]), Int32(data[offset + 1]), Int32(data[offset + 2]))
+                row = row &+ SIMD3(Int32(data[offset + red]), Int32(data[offset + 1]), Int32(data[offset + blue]))
                 let index = y * pitch + x + 1
                 sums[index + pitch] = sums[index] &+ row
             }
@@ -49,7 +53,7 @@ struct LightingRaster {
         }
         let offset = y * stride + x * 4
         return withExtendedLifetime(image) {
-            MappingCore.RGBColor(Double(bytes[offset]) / 255, Double(bytes[offset + 1]) / 255, Double(bytes[offset + 2]) / 255)
+            MappingCore.RGBColor(Double(bytes[offset + red]) / 255, Double(bytes[offset + 1]) / 255, Double(bytes[offset + blue]) / 255)
         }
     }
 

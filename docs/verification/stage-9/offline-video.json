@@ -1,0 +1,46 @@
+{
+  "dateLocal": "2026-12-02",
+  "baseCommit": "004c2cd",
+  "build": "Local arm64 macOS development build, Swift -Onone, valid ad hoc signature",
+  "executableSHA256": "725590cf51865043d221351712bd76ae48eec58f15406a1312adfc37e2b82641",
+  "scope": "Production offscreen Metal composition and AVFoundation H.264 MP4 writer/reader on a local Mac.",
+  "nativeChecksPassed": [
+    "exact output frame count, timestamps, duration and H.264 format",
+    "selected route, local H.264 and image sequence, and scalar automation in decoded pixels",
+    "repeated exports reproduce sampled pixels and timestamps",
+    "missing media and cancellation preserve the destination and remove staging"
+  ],
+  "validationFixture": {
+    "resolution": [
+      160,
+      96
+    ],
+    "fps": 10,
+    "frames": 10,
+    "timelineStartSeconds": 0.5,
+    "durationSeconds": 1,
+    "audioTracks": 0,
+    "sourceFixtures": "Generated local H.264 clip, image sequence and scalar animation on a selected logical output."
+  },
+  "coreStandalone": {
+    "methods": 242,
+    "failedAssertions": 0
+  },
+  "manual": [
+    "Opened the stock File → Export Video… menu and confirmed output, duration and FPS controls.",
+    "Reached the native MP4 save sheet. The automation timed out while choosing a destination."
+  ],
+  "unmeasured": [
+    "USB media playback on a projector",
+    "Production release build and CI",
+    "Full-resolution export performance"
+  ],
+  "sample": {
+    "name": "ApertureCue-export-sample.mp4",
+    "sizeBytes": 1489,
+    "sha256": "0c0ae4f98913723fcf910f4381a682d2e81cfb3765dd7f4c4d6ce936cd075346",
+    "sampleTableCount": 10,
+    "mediaTimescale": 10,
+    "mediaDurationTicks": 10
+  }
+}

@@ -4,6 +4,15 @@ import AppKit
 import MappingCore
 
 MainActor.assumeIsolated {
+if CommandLine.arguments.dropFirst().first == "--play-show" {
+    guard CommandLine.arguments.count == 3 else { fputs("Usage: --play-show FOLDER.acshow\n", stderr); exit(2) }
+    let application = NSApplication.shared
+    let app = PortableShowApp(url: URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true))
+    application.setActivationPolicy(.regular)
+    application.delegate = app
+    withExtendedLifetime(app) { application.run() }
+    exit(0)
+}
 if CommandLine.arguments.dropFirst().first == "--publish-demo-feed" {
     exit(ExternalVideoSelfTest.publishDemo(arguments: CommandLine.arguments))
 }
@@ -15,6 +24,25 @@ if CommandLine.arguments.dropFirst().first == "--syphon-output-test" { exit(Syph
 if CommandLine.arguments.contains("--depth-image-test") { exit(DepthImageSelfTest.run()) }
 if CommandLine.arguments.dropFirst().first == "--camera-calibration-test" { exit(CameraCalibrationSelfTest.run()) }
 if CommandLine.arguments.dropFirst().first == "--live-obj-test" { exit(LiveOBJSelfTest.run()) }
+if CommandLine.arguments.dropFirst().first == "--offline-video-test" {
+    let sample = CommandLine.arguments.dropFirst(2).first.map { URL(fileURLWithPath: $0) }
+    Task { @MainActor in exit(await OfflineVideoSelfTest.run(sampleURL: sample)) }
+    RunLoop.main.run()
+    exit(1)
+}
+if CommandLine.arguments.dropFirst().first == "--portable-show-test" {
+    let sample = CommandLine.arguments.dropFirst(2).first.map { URL(fileURLWithPath: $0, isDirectory: true) }
+    Task { @MainActor in exit(await PortableShowSelfTest.run(sample: sample)) }
+    RunLoop.main.run()
+    exit(1)
+}
+if CommandLine.arguments.dropFirst().first == "--material-provider-test" {
+    guard CommandLine.arguments.count == 3 else { fputs("Usage: --material-provider-test URL\n", stderr); exit(2) }
+    let endpoint = CommandLine.arguments[2]
+    Task { @MainActor in exit(await PortableShowSelfTest.provider(endpoint: endpoint)) }
+    RunLoop.main.run()
+    exit(1)
+}
 if CommandLine.arguments.dropFirst().first == "--structured-light-test" { exit(StructuredLightSelfTest.run()) }
 if CommandLine.arguments.dropFirst().first == "--structured-light-live-test" {
     Task { @MainActor in exit(await StructuredLightLiveTest.run()) }

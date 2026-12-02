@@ -8,15 +8,19 @@ import MappingCore
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     var editor: EditorController!
     var waitingForTermination = false
+    private var pendingOpen: URL?
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.appearance = NSAppearance(named: .darkAqua)
         editor = EditorController(); editor.showWindow(nil)
         installMenu()
         let arguments = Array(CommandLine.arguments.dropFirst())
         let armSchedule = arguments.contains("--arm-schedule")
-        if let path = arguments.first(where: { $0 != "--arm-schedule" }), !path.hasPrefix("--") {
+        if let pendingOpen {
+            self.pendingOpen = nil
+            openLocalDocument(pendingOpen)
+        } else if let path = arguments.first(where: { $0 != "--arm-schedule" }), !path.hasPrefix("--") {
             let url = URL(fileURLWithPath: path).standardizedFileURL
-            editor.openProject(url)
+            openLocalDocument(url)
             if armSchedule, editor.projectURL == url {
                 do { try editor.setShowScheduleArmed(true, at: Date()) }
                 catch { editor.workMessage = error.localizedDescription; editor.refresh() }
@@ -32,6 +36,9 @@ import MappingCore
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard editor.confirmDiscard() else { return .terminateCancel }
         editor.liveStructuredLightSession?.cancel()
+        editor.videoExportTask?.cancel()
+        editor.materialGenerationTask?.cancel()
+        editor.portableShowOpenTask?.cancel()
         editor.showRuntime.pause()
         editor.resetShowControlSessions()
         editor.media.reset()
@@ -51,7 +58,14 @@ import MappingCore
         return .terminateLater
     }
     func application(_ sender: NSApplication, openFiles filenames: [String]) {
-        if let file = filenames.first { editor.openProject(URL(fileURLWithPath: file)) }
+        guard let file = filenames.first else { return }
+        let url = URL(fileURLWithPath: file)
+        if editor == nil { pendingOpen = url }
+        else { openLocalDocument(url) }
+    }
+    private func openLocalDocument(_ url: URL) {
+        if url.pathExtension.lowercased() == PortableShowManifest.folderExtension { editor.presentPortableShow(url) }
+        else { editor.openProject(url) }
     }
     private func item(_ name: String, _ selector: Selector, _ key: String, target: AnyObject? = nil) -> NSMenuItem {
         let i = NSMenuItem(title: name, action: selector, keyEquivalent: key); i.target = target ?? editor; return i
@@ -64,6 +78,10 @@ import MappingCore
         file.addItem(item("Open…", #selector(EditorController.openDialog), "o")); file.addItem(item("Save", #selector(EditorController.save), "s"))
         file.addItem(item("Save As…", #selector(EditorController.saveAs), "S")); file.addItem(.separator())
         file.addItem(item("Import Media…", #selector(EditorController.importMedia), "i")); file.addItem(item("Import Image Sequence…", #selector(EditorController.importSequence), "")); file.addItem(item("Export PNG…", #selector(EditorController.exportPNG), "e"))
+        file.addItem(item("Export Video…", #selector(EditorController.exportVideo), ""))
+        file.addItem(item("Export Portable Show…", #selector(EditorController.exportPortableShow), ""))
+        file.addItem(item("Play Portable Show…", #selector(EditorController.openPortableShow), ""))
+        file.addItem(item("Generate Material…", #selector(EditorController.generateMaterial), ""))
         file.addItem(item("Import projected OBJ…", #selector(EditorController.importOBJ), ""))
         file.addItem(item("Import calibrated OBJ…", #selector(EditorController.importCalibratedOBJ), ""))
         file.addItem(item("Import live OBJ…", #selector(EditorController.importLiveOBJ), ""))
@@ -176,6 +194,10 @@ import MappingCore
     var externalVideo: ExternalVideoSession!
     var externalVideoWindow: ExternalVideoWindow?
     var liveStructuredLightSession: StructuredLightLiveSession?
+    var videoExportTask: Task<Void, Never>?
+    var portableShowWindow: PortableShowWindow?
+    var portableShowOpenTask: Task<Void, Never>?
+    var materialGenerationTask: Task<Void, Never>?
     let syphonOutput = SyphonOutputSession()
     var syphonOutputWindow: SyphonOutputWindow?
     var projectorWindow: PJLinkWindowController?

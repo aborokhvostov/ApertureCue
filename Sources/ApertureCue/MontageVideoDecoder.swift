@@ -44,6 +44,7 @@ struct MontageDecodeResult:Sendable {
     var videoEnd=0.0
     var message=""
     var needsMore=false
+    var isGap=false
 }
 
 /// Async metadata remains on an actor. Blocking reader operations run on a
@@ -136,7 +137,7 @@ private final class MontageVideoReader:@unchecked Sendable {
             do {
                 guard request.epoch.clip.sourceOut<=videoEnd+1e-6 else {return result(message:"Source Out exceeds actual video extent")}
                 let target=request.time
-                guard target>=videoStart,target<videoEnd else {return result(message:"No video sample at the requested source time")}
+                guard target>=videoStart,target<videoEnd else {return result(message:"No video sample at the requested source time",isGap:true)}
                 if reader==nil || target<(past?.pts ?? seekStart)-1e-9 || target>(future?.pts ?? past?.pts ?? seekStart)+0.75 {
                     preroll=1;try startReader(at:max(videoStart,target-preroll))
                 }
@@ -158,19 +159,19 @@ private final class MontageVideoReader:@unchecked Sendable {
                         guard retries<=32 else {throw ProjectError.invalid("video predecessor search exceeded its budget")}
                         try startReader(at:max(videoStart,target-preroll));continue
                     }
-                    guard let sample=past else {return result(message:"Video begins after the requested source time")}
+                    guard let sample=past else {return result(message:"Video begins after the requested source time",isGap:true)}
                     let nextPTS=future?.pts
                     let explicitEnd=sample.duration.map {sample.pts+$0}
                     let end=min(videoEnd,explicitEnd ?? nextPTS ?? videoEnd,nextPTS ?? videoEnd)
-                    guard end>target,end>sample.pts else {return result(message:"Video sample gap at the requested source time")}
+                    guard end>target,end>sample.pts else {return result(message:"Video sample gap at the requested source time",isGap:true)}
                     let adjacent=nextPTS.map {abs($0-end)<1e-6} ?? false
                     return result(frame:MontageDecodedFrame(buffer:sample.buffer,pts:sample.pts,end:end,allowLag:adjacent,transform:transform,naturalSize:naturalSize,reverseLagStart:contiguousStart))
                 }
                 return result(message:"Decoding clip frames",needsMore:true)
             } catch {clear();return MontageDecodeResult(message:"Montage video: "+error.localizedDescription)}
         }
-        private func result(frame:MontageDecodedFrame?=nil,message:String="",needsMore:Bool=false)->MontageDecodeResult {
-            MontageDecodeResult(frame:frame,videoStart:videoStart,videoEnd:videoEnd,message:message,needsMore:needsMore)
+        private func result(frame:MontageDecodedFrame?=nil,message:String="",needsMore:Bool=false,isGap:Bool=false)->MontageDecodeResult {
+            MontageDecodeResult(frame:frame,videoStart:videoStart,videoEnd:videoEnd,message:message,needsMore:needsMore,isGap:isGap)
         }
         private func startReader(at start:Double)throws {
             guard let asset,let track else {throw ProjectError.invalid("video metadata is not ready")}

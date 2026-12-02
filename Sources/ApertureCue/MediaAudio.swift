@@ -337,7 +337,7 @@ private final class MediaAudioDecoderHooks:@unchecked Sendable {
 private final class MediaAudioDecoder:@unchecked Sendable {
     struct Chunk {let buffer:AVAudioPCMBuffer;let endSeconds:Double}
     let asset:AVAsset,track:AVAssetTrack,channels:Int,duration:Double
-    private let admission:MediaAudioAdmission.Lease
+    private let admission:MediaAudioAdmission.Lease?
     private let lock=NSLock()
     private var cancellationSerial:UInt64=0
     private let hooks:MediaAudioDecoderHooks?
@@ -346,7 +346,7 @@ private final class MediaAudioDecoder:@unchecked Sendable {
     private var pending:[Float]=[],pendingOffset=0
     private var pendingFirstFrame:Int64=0
     private var nextFrame:Int64=0
-    init(asset:AVAsset,track:AVAssetTrack,channels:Int,duration:Double,admission:MediaAudioAdmission.Lease,hooks:MediaAudioDecoderHooks?=nil) {self.asset=asset;self.track=track;self.channels=channels;self.duration=duration;self.admission=admission;self.hooks=hooks}
+    init(asset:AVAsset,track:AVAssetTrack,channels:Int,duration:Double,admission:MediaAudioAdmission.Lease?,hooks:MediaAudioDecoderHooks?=nil) {self.asset=asset;self.track=track;self.channels=channels;self.duration=duration;self.admission=admission;self.hooks=hooks}
     func cancel() {lock.lock();cancellationSerial &+= 1;lock.unlock()}
     private var currentCancellationSerial:UInt64 {lock.lock();defer {lock.unlock()};return cancellationSerial}
     private func cancelReaderOnWorker() {
@@ -432,6 +432,121 @@ private final class MediaAudioDecoder:@unchecked Sendable {
         for frame in 0..<frames {for channel in 0..<routing.outputChannels {data[channel][frame]=mixed[frame*routing.outputChannels+channel]}}
         nextFrame+=Int64(frames)
         return Chunk(buffer:buffer,endSeconds:Double(nextFrame)/48000)
+    }
+}
+
+/// Reuses the player decoder's timestamped PCM and routing on the export worker.
+final class OfflineAudioSource: @unchecked Sendable {
+    struct Input: @unchecked Sendable {
+        let asset: AVAsset
+        let track: AVAssetTrack
+        let channels: Int
+        let duration: Double
+        let end: Double
+        let routing: AudioRoutingSettings
+        let volume: Float
+    }
+
+    private let decoder: MediaAudioDecoder
+    private let input: Input
+    private let frameRate = MediaAudioPlayer.sampleRate
+    private let format = AVAudioFormat(standardFormatWithSampleRate: MediaAudioPlayer.sampleRate, channels: 2)!
+    private var chunk: AVAudioPCMBuffer?
+    private var firstFrame: Int64 = -1
+    private var nextFrame: Int64 = -1
+    private var bufferedUntil: Int64 = -1
+    private var epoch: UInt64 = 0
+    private var previousEdge: SIMD2<Float>?
+
+    static func ordinaryPlayback(_ source: MediaAsset) -> MediaPlaybackSettings? {
+        let settings = MediaPlayback.effectiveSettings(source)
+        guard (0.125...8).contains(settings.rate), settings.mode != .hold, settings.mode != .random else { return nil }
+        return settings
+    }
+
+    static func isAudible(_ source: MediaAsset) -> Bool {
+        (source.kind == "video" || source.kind == "audio") && source.volume > 0 &&
+            source.audioRouting?.enabled != false && source.audioRouting?.muted != true
+    }
+
+    @MainActor static func open(_ source: MediaAsset, url: URL) async throws -> Input? {
+        let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+        guard let track = try await asset.loadTracks(withMediaType: .audio).first else {
+            if source.kind == "video" { return nil }
+            throw MediaAudioFailure(message: "The file has no audio track.")
+        }
+        let descriptions = try await track.load(.formatDescriptions)
+        guard let description = descriptions.first, let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(description) else {
+            throw MediaAudioFailure(message: "The audio track format is unavailable.")
+        }
+        let channels = Int(asbd.pointee.mChannelsPerFrame)
+        guard (1...MediaAudioPlayer.maximumChannels).contains(channels) else {
+            throw MediaAudioFailure(message: "Audio export supports 1…8 input channels.")
+        }
+        let route: AudioRoutingSettings
+        if let saved = source.audioRouting {
+            try saved.validate()
+            guard saved.inputChannels == channels else { throw MediaAudioFailure(message: "Audio matrix inputs must match the file's first audio track.") }
+            let firstTwo = Array(saved.gains.prefix(2 * channels))
+            route = AudioRoutingSettings(inputChannels: channels, outputChannels: 2,
+                         gains: saved.outputChannels == 1 ? firstTwo + firstTwo : firstTwo)
+        } else {
+            route = channels == 1 ? .init(inputChannels: 1, outputChannels: 2, gains: [1, 1])
+                                  : .identity(inputChannels: channels, outputChannels: 2)
+        }
+        let duration = try await asset.load(.duration).seconds
+        let trackRange = try await track.load(.timeRange)
+        let trackEnd = CMTimeRangeGetEnd(trackRange).seconds
+        guard duration.isFinite, duration > 0, duration <= MediaPlayback.maximumTime, trackEnd.isFinite, trackEnd > 0 else {
+            throw MediaAudioFailure(message: "The audio track duration is invalid.")
+        }
+        return Input(asset: asset, track: track, channels: channels, duration: duration, end: min(duration, trackEnd),
+                     routing: route, volume: Float(source.volume))
+    }
+
+    init(_ input: Input) {
+        self.input = input
+        decoder = MediaAudioDecoder(asset: input.asset, track: input.track, channels: input.channels,
+                                    duration: input.duration, admission: nil)
+    }
+
+    func ordinarySample(at time: Double, settings: MediaPlaybackSettings) throws -> SIMD2<Float> {
+        let playback = try MediaPlayback.sample(elapsed: time, duration: input.duration, settings: settings)
+        guard playback.direction > 0, !playback.ended else { return .zero }
+        return try sample(at: playback.position, through: settings.trimOut ?? input.end)
+    }
+
+    func sample(at seconds: Double, through out: Double, weight: Double = 1) throws -> SIMD2<Float> {
+        let end = min(input.end, out)
+        guard seconds < end else { return .zero }
+        let position = seconds * frameRate
+        let index = Int64(position.rounded(.down))
+        let endFrame = Int64((end * frameRate).rounded(.up))
+        guard index < endFrame else { return .zero }
+        let fraction = Float(position - Double(index))
+        let a = try samplePCM(at: index)
+        let b = fraction == 0 ? a : try samplePCM(at: min(index + 1, endFrame - 1))
+        return (a + (b - a) * fraction) * (input.volume * Float(weight))
+    }
+
+    private func samplePCM(at index: Int64) throws -> SIMD2<Float> {
+        if index == firstFrame - 1, let previousEdge { return previousEdge }
+        if index < firstFrame || index >= bufferedUntil {
+            previousEdge = index == bufferedUntil ? bufferedSample(at: index - 1) : nil
+            if index != nextFrame { epoch &+= 1 }
+            firstFrame = index
+            bufferedUntil = index + Int64(MediaAudioPlayer.chunkFrames)
+            chunk = try decoder.read(at: Double(index) / frameRate, epoch: epoch, routing: input.routing, format: format,
+                                     endSeconds: input.end)?.buffer
+            nextFrame = index + Int64(chunk?.frameLength ?? 0)
+        }
+        return bufferedSample(at: index)
+    }
+
+    private func bufferedSample(at index: Int64) -> SIMD2<Float> {
+        let offset = Int(index - firstFrame)
+        guard let chunk, offset >= 0, offset < Int(chunk.frameLength), let samples = chunk.floatChannelData else { return .zero }
+        return SIMD2(samples[0][offset], samples[1][offset])
     }
 }
 /// Controlled ownership regression: hold the worker immediately before the

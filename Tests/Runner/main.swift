@@ -245,4 +245,6 @@ await runAsyncCase("StructuredLightAcquisitionTests.testRejectsInvalidAndStaleTi
 await runAsyncCase("StructuredLightAcquisitionTests.testRejectsUnusableOrChangingCameraRasterBeforeWritingIt", StructuredLightAcquisitionTests.self) { try await $0.testRejectsUnusableOrChangingCameraRasterBeforeWritingIt() }
 await runAsyncCase("StructuredLightAcquisitionTests.testStopsOnAdapterOrWriterFailure", StructuredLightAcquisitionTests.self) { try await $0.testStopsOnAdapterOrWriterFailure() }
 await runAsyncCase("StructuredLightAcquisitionTests.testCancellationBetweenStagesStopsTheSequence", StructuredLightAcquisitionTests.self) { try await $0.testCancellationBetweenStagesStopsTheSequence() }
+runCase("PortableShowTests.testManifestTimingAndFutureRejection", PortableShowTests.self) { try $0.testManifestTimingAndFutureRejection() }
+runCase("PortableShowTests.testVectorFormatGoldenAndCorruption", PortableShowTests.self) { try $0.testVectorFormatGoldenAndCorruption() }
 exit(finishTests())
