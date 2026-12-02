@@ -101,7 +101,7 @@ jobs:
           if ($process.ExitCode -ne 0) { exit $process.ExitCode }
           Compress-Archive -Path $location -DestinationPath (Join-Path $env:RUNNER_TEMP 'ApertureCue-windows-x64.zip')
       - name: Archive verified desktop build
-        uses: actions/upload-artifact@ea165f8d65e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ApertureCue-${{ matrix.platform }}-${{ github.sha }}
           path: ${{ runner.temp }}/ApertureCue-${{ matrix.platform }}.*

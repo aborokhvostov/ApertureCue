@@ -26,6 +26,18 @@ const original = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
 await writeFile(join(app, 'package.json'), JSON.stringify({ name: original.name, productName: 'ApertureCue',
   version: original.version, license: original.license, type: original.type, main: original.main }, null, 2));
 await cp(bridge, join(platform, `ApertureCueBridge${suffix}`));
+const source = join(output, 'source');
+await mkdir(source);
+for (const entry of ['Package.swift', 'Sources', 'Tests', 'LICENSE', 'THIRD_PARTY_NOTICES.md']) {
+  await cp(join(root, '..', entry), join(source, entry), { recursive: true });
+}
+const desktopSource = join(source, 'desktop');
+await mkdir(desktopSource);
+for (const entry of ['package.json', 'package-lock.json', 'scripts', 'src', 'test']) {
+  await cp(join(root, entry), join(desktopSource, entry), { recursive: true });
+}
+await mkdir(join(source, 'docs'));
+await cp(join(root, '..', 'docs', 'desktop-port.md'), join(source, 'docs', 'desktop-port.md'));
 await cp(join(root, '..', 'LICENSE'), join(output, 'LICENSE-ApertureCue.txt'));
 await cp(join(root, '..', 'THIRD_PARTY_NOTICES.md'), join(output, 'THIRD_PARTY_NOTICES.md'));
 await cp(join(root, '..', 'docs', 'desktop-port.md'), join(output, 'START-HERE.md'));
