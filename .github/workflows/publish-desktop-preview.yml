@@ -48,8 +48,9 @@ jobs:
             ([.jobs[] | select(.conclusion == "success") | .name] == ["loopback"])
           ' "$RUNNER_TEMP/preview/spout.json"
           git diff --quiet "$SPOUT_SOURCE" "$PREVIEW_SOURCE" -- optional/spout desktop/src Sources/ApertureCueBridge
-          gh run download "$SPOUT_RUN" --dir "$RUNNER_TEMP/preview/artifacts" --name "ApertureCue-Spout-windows-x64-$SPOUT_SOURCE"
+          gh run download "$SPOUT_RUN" --dir "$RUNNER_TEMP/preview/spout" --name "ApertureCue-Spout-windows-x64-$SPOUT_SOURCE"
           mv "$RUNNER_TEMP"/preview/artifacts/*/ApertureCue-* "$RUNNER_TEMP/preview/"
+          mv "$RUNNER_TEMP/preview/spout/ApertureCue-Spout-windows-x64.zip" "$RUNNER_TEMP/preview/"
           python3 .github/scripts/verify-desktop-package.py "$RUNNER_TEMP/preview" "$PREVIEW_SOURCE" \
             --installers --app-local-swift --spout | tee "$RUNNER_TEMP/preview/SHA256SUMS.txt"
       - name: Attach verified packages to the prepared preview draft
