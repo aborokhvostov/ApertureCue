@@ -1,0 +1,49 @@
+name: Windows Spout software probe
+
+on:
+  push:
+    paths: ['.github/workflows/windows-spout.yml', 'optional/spout/**']
+  pull_request:
+    paths: ['.github/workflows/windows-spout.yml', 'optional/spout/**']
+
+permissions:
+  contents: read
+
+jobs:
+  loopback:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    env:
+      SPOUT_REVISION: 6b68a5b4fdeca6130b851e5f9366467a844860e5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Build an independent sender and receiver using official SpoutDX
+        shell: pwsh
+        run: |
+          $sdk = Join-Path $env:RUNNER_TEMP 'Spout2'
+          git init $sdk
+          git -C $sdk fetch --depth=1 https://github.com/leadedge/Spout2.git $env:SPOUT_REVISION
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git -C $sdk checkout --detach FETCH_HEAD
+          if ((git -C $sdk rev-parse HEAD) -ne $env:SPOUT_REVISION) { throw 'Unexpected upstream SDK revision' }
+          $build = Join-Path $env:RUNNER_TEMP 'spout-probe'
+          cmake -S optional/spout -B $build -A x64 "-DSPOUT_SDK=$sdk"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build $build --config Release --target aperturecue-spout-probe --parallel 4
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check shared texture transfer between two WARP processes
+        shell: pwsh
+        run: |
+          $probe = Join-Path $env:RUNNER_TEMP 'spout-probe/Release/aperturecue-spout-probe.exe'
+          $name = 'ApertureCue-' + [guid]::NewGuid().ToString('N')
+          $sender = Start-Process -FilePath $probe -ArgumentList 'send',$name,'warp' -NoNewWindow -PassThru
+          try {
+            & $probe receive $name warp
+            $receiverStatus = $LASTEXITCODE
+            if (!$sender.WaitForExit(20000)) { throw 'The Spout sender did not exit within its bound' }
+            if ($receiverStatus -ne 0 -or $sender.ExitCode -ne 0) { throw 'The Spout WARP texture transfer failed' }
+          } finally {
+            if (!$sender.HasExited) { $sender.Kill(); $sender.WaitForExit() }
+          }
