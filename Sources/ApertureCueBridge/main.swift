@@ -174,6 +174,9 @@ private struct DesktopDocument: Encodable {
                 ? "Custom montage audio routing" : nil
         }
         guard let asset = assets[id] else { return "Missing source" }
+        #if os(Windows)
+        if asset.kind == "external-video" { return nil }
+        #endif
         guard ["image", "video", "sequence", "audio"].contains(asset.kind) else { return "Live media source" }
         if let playback = asset.playback, ![MediaPlaybackMode.once, .loop].contains(playback.mode) || playback.rate <= 0 {
             return "Source playback mode"
@@ -448,6 +451,15 @@ private func desktop(_ request: Request) throws -> DesktopDocument {
         if asset.kind == "audio" { project.surfaces[index].opacity = 0 }
     case "source":
         project.surfaces[index].mediaID = request.assetID
+        project.surfaces[index].feedbackOutputID = nil
+    case "bindSpout":
+        guard let name = request.name, ExternalVideoFrame.isValidName(name) else {
+            throw ProjectError.invalid("invalid Spout sender name")
+        }
+        let source = project.assets.first { $0.kind == "external-video" && $0.path == name } ??
+            MediaAsset(name: "Spout · " + name, path: name, kind: "external-video", loop: false, volume: 0)
+        if !project.assets.contains(where: { $0.id == source.id }) { project.assets.append(source) }
+        project.surfaces[index].mediaID = source.id
         project.surfaces[index].feedbackOutputID = nil
     default:
         throw ProjectError.invalid("unrecognized desktop operation")

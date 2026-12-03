@@ -12,7 +12,7 @@ permissions:
 jobs:
   loopback:
     runs-on: windows-2025
-    timeout-minutes: 12
+    timeout-minutes: 25
     env:
       SPOUT_REVISION: 6b68a5b4fdeca6130b851e5f9366467a844860e5
     steps:
@@ -31,7 +31,7 @@ jobs:
           $build = Join-Path $env:RUNNER_TEMP 'spout-probe'
           cmake -S optional/spout -B $build -A x64 "-DSPOUT_SDK=$sdk"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cmake --build $build --config Release --target aperturecue-spout-probe --parallel 4
+          cmake --build $build --config Release --target aperturecue-spout-probe aperturecue-spout --parallel 4
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Check shared texture transfer between two WARP processes
         shell: pwsh
@@ -47,3 +47,28 @@ jobs:
           } finally {
             if (!$sender.HasExited) { $sender.Kill(); $sender.WaitForExit() }
           }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+      - uses: tryswift/setup-swift@ce5fe39afee72fd792fabab6db8ec3005962daf7 # v1
+        with:
+          swift-version: '6.4.2'
+          windows-minimal: true
+          windows-toolchain-variant: noasserts
+      - name: Verify the Spout input in the desktop editor
+        shell: pwsh
+        run: |
+          swift build -c release --product ApertureCueBridge --jobs 4
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $bin = (swift build -c release --show-bin-path | Select-Object -Last 1).Trim()
+          $env:APERTURECUE_CORE = Join-Path $bin 'ApertureCueBridge.exe'
+          $env:APERTURECUE_SPOUT_HELPER = Join-Path $env:RUNNER_TEMP 'spout-probe/Release/aperturecue-spout.exe'
+          $env:APERTURECUE_TEST_SPOUT_PROBE = Join-Path $env:RUNNER_TEMP 'spout-probe/Release/aperturecue-spout-probe.exe'
+          $env:APERTURECUE_TEST_PROFILE = Join-Path $env:RUNNER_TEMP 'spout-test-profile'
+          npm --prefix desktop ci --no-fund --no-audit
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node desktop/node_modules/electron/install.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $electron = Resolve-Path 'desktop/node_modules/electron/dist/electron.exe'
+          $process = Start-Process -FilePath $electron -ArgumentList 'desktop','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--desktop-self-test' -NoNewWindow -PassThru -Wait
+          exit $process.ExitCode

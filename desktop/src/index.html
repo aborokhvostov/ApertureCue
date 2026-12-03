@@ -44,6 +44,7 @@
         <label>Name <input id="name" type="text" maxlength="100"></label>
         <label>Source <select id="source"></select></label>
         <button id="import">Import media…</button>
+        <button id="open-spout" hidden>Spout…</button>
         <label>Generator <select id="generator"></select></label>
         <label>Route <select id="route"></select></label>
         <label>Opacity <input id="opacity" type="number" min="0" max="1" step="0.01"></label>
@@ -146,6 +147,14 @@
       <label>Scene <select id="scene-choice"></select></label>
       <div class="line dialog-actions"><button id="timeline-close" type="button">Close</button><button id="remove-marker" type="button">Remove marker</button><button id="save-marker" type="submit" class="primary">Apply marker</button></div>
       <p id="timeline-error" role="alert" hidden></p>
+    </form>
+  </dialog>
+  <dialog id="spout-panel" aria-labelledby="spout-heading">
+    <form id="spout-form">
+      <h2 id="spout-heading">Spout</h2>
+      <label>Sender name <input id="spout-sender" pattern="[A-Za-z0-9_\-]+" maxlength="48" required></label>
+      <p id="spout-error" role="alert" hidden></p>
+      <div class="line dialog-actions"><button id="spout-close" type="button">Close</button><button id="stop-spout" type="button">Disconnect</button><button type="submit" class="primary">Connect and assign…</button></div>
     </form>
   </dialog>
   <dialog id="export-panel" aria-labelledby="export-heading">

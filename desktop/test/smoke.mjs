@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { prepareMontages, sampleMontage } from '../src/montage-sampler.mjs';
 import { verifyMontageExport, verifyShowExport } from './show-export.mjs';
 import { verifyLiveShow } from './live-show.mjs';
+import { verifySpoutLive } from './spout-live.mjs';
 
 function png(reverse = false) {
   const crc = input => {
@@ -433,6 +434,9 @@ export async function verifyDesktop({ window, call, openProject, show, send, cur
     if (process.env.APERTURECUE_TEST_LIVE_SECONDS) {
       await verifyLiveShow({ directory: dir, call, openProject, send, js, until, rgb, memoryKB },
         Number(process.env.APERTURECUE_TEST_LIVE_SECONDS));
+    }
+    if (process.env.APERTURECUE_TEST_SPOUT_PROBE) {
+      await verifySpoutLive({ directory: dir, call, openProject, send, js, until, rgb, current });
     }
   } finally {
     await rm(dir, { recursive: true, force: true });

@@ -11,6 +11,10 @@ set(SPOUT_BUILD_CMT OFF CACHE BOOL "Use the same Visual C++ runtime as this exec
 add_subdirectory("${SPOUT_SDK}" spout EXCLUDE_FROM_ALL)
 
 add_executable(aperturecue-spout-probe Probe.cpp)
-target_compile_features(aperturecue-spout-probe PRIVATE cxx_std_17)
-target_compile_definitions(aperturecue-spout-probe PRIVATE SPOUT_BUILD_STATIC NOMINMAX)
-target_link_libraries(aperturecue-spout-probe PRIVATE SpoutDX_static d3d11)
+add_executable(aperturecue-spout Receiver.cpp)
+foreach(target aperturecue-spout-probe aperturecue-spout)
+  target_compile_features(${target} PRIVATE cxx_std_17)
+  target_compile_definitions(${target} PRIVATE SPOUT_BUILD_STATIC NOMINMAX)
+  target_link_libraries(${target} PRIVATE SpoutDX_static d3d11)
+endforeach()
+target_link_libraries(aperturecue-spout PRIVATE ole32)

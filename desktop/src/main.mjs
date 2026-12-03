@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { coreCall, FrameSession } from './bridge.mjs';
 import { MediaRegistry } from './media.mjs';
 import { exportMP4, exportSettings } from './export-mp4.mjs';
+import { SpoutFeed } from './spout.mjs';
 
 const folder = dirname(fileURLToPath(import.meta.url));
 const root = resolve(folder, '..');
@@ -12,6 +13,7 @@ const origin = 'apcue://desktop';
 const page = `${origin}/index.html`;
 const exportPage = `${origin}/export.html`;
 const media = new MediaRegistry();
+const spout = new SpoutFeed();
 const suffix = process.platform === 'win32' ? '.exe' : '';
 const executable = process.env.APERTURECUE_CORE || (app.isPackaged
   ? join(process.resourcesPath, 'bridge', `ApertureCueBridge${suffix}`)
@@ -21,6 +23,7 @@ const files = new Map(Object.entries({
   '/renderer.mjs': 'text/javascript', '/tracks.mjs': 'text/javascript', '/mask-panel.mjs': 'text/javascript',
   '/obj-pass.mjs': 'text/javascript', '/gl-program.mjs': 'text/javascript', '/obj-panel.mjs': 'text/javascript',
   '/montage-sampler.mjs': 'text/javascript', '/montage-panel.mjs': 'text/javascript', '/montage-audio.mjs': 'text/javascript',
+  '/spout-frame.mjs': 'text/javascript',
   '/timeline-panel.mjs': 'text/javascript', '/export.html': 'text/html', '/export-renderer.mjs': 'text/javascript'
 }));
 const undo = [], redo = [];
@@ -47,6 +50,7 @@ function current() {
   ];
   const sources = project.assets.map(({ path, ...asset }) => {
     const local = ['image', 'video', 'audio', 'sequence'].includes(asset.kind);
+    if (asset.kind === 'external-video') return { ...asset, sender: path, url: spout.url(path) };
     return { ...asset, url: local ? media.register(path, asset.sequence?.frames) : null };
   });
   const show = openedShow && {
@@ -63,7 +67,8 @@ function current() {
     sources, montages: project.montages, groups, globalMasks, maskScopes, liveOBJ, warnings, presentationIssues, show, displays, presenting: !!presentation,
     timeline: project.timelineSettings, animated: project.timeline.length > 0 || project.timelineSettings.markers.some(marker => marker.action === 'cue'),
     scenes: project.cues.map(({ id, name, duration }) => ({ id, name, duration })),
-    dirty: !clean(), generation: documentGeneration, undo: undo.length > 0, redo: redo.length > 0 };
+    dirty: !clean(), generation: documentGeneration, undo: undo.length > 0, redo: redo.length > 0,
+    spout: process.platform === 'win32' ? { sender: spout.session?.name } : null };
 }
 
 async function project(action, values = {}) {
@@ -71,7 +76,9 @@ async function project(action, values = {}) {
 }
 
 async function replace(action, path) {
-  document = await project(action, { path });
+  const next = await project(action, { path });
+  await spout.stop();
+  document = next;
   documentGeneration++;
   documentPath = path;
   baseline = JSON.stringify(document.project);
@@ -82,7 +89,10 @@ async function replace(action, path) {
 }
 
 async function edit(action, values) {
-  const next = await project(action, values);
+  return applyEdit(await project(action, values));
+}
+
+function applyEdit(next) {
   if (JSON.stringify(document.project) !== JSON.stringify(next.project)) {
     undo.push(document);
     if (undo.length > 32) undo.shift();
@@ -178,6 +188,17 @@ async function command(action, values) {
     case 'edit': return edit(action, { surfaceID: values.surfaceID, name: values.name, opacity: values.opacity, color: values.color,
       generator: values.generator, enabled: values.enabled, clearOutput: values.clearOutput, outputID: values.outputID });
     case 'source': return edit(action, { surfaceID: values.surfaceID, assetID: values.assetID });
+    case 'connectSpout': {
+      if (process.platform !== 'win32') throw new Error('Spout requires Windows.');
+      const next = await project('bindSpout', { surfaceID: values.surfaceID, name: values.sender });
+      const helper = process.env.APERTURECUE_SPOUT_HELPER || await pick({ title: 'Choose the ApertureCue Spout receiver',
+        properties: ['openFile'], filters: [{ name: 'Spout receiver', extensions: ['exe'] }] });
+      if (!helper) return current();
+      const options = test && process.env.APERTURECUE_TEST_SPOUT_PROBE ? ['--warp'] : [];
+      await spout.start(helper, values.sender, options);
+      return applyEdit(next);
+    }
+    case 'stopSpout': await spout.stop(); return current();
     case 'import': case 'importMontageAsset': {
       const path = await pick({ title: action === 'import' ? 'Import Media to Surface' : 'Import Montage Media', properties: ['openFile'],
         filters: [{ name: 'Media', extensions: ['png','jpg','jpeg','webp','bmp','webm','mp4','mov','m4v','wav','mp3','flac','ogg','m4a'] }] });
@@ -282,6 +303,7 @@ async function createWindow() {
     const url = new URL(request.url);
     if (url.host !== 'desktop') return new Response(null, { status: 404 });
     if (url.pathname.startsWith('/media/')) return media.serve(request, url.pathname);
+    if (url.pathname.startsWith('/spout/')) return spout.serve(request, url.pathname);
     const type = files.get(url.pathname);
     if (!type || request.method !== 'GET') return new Response(null, { status: 404 });
     return new Response(await readFile(join(folder, url.pathname.slice(1))), { headers: { 'Content-Type': type,
@@ -342,10 +364,10 @@ async function createWindow() {
 app.on('window-all-closed', () => app.quit());
 app.on('before-quit', () => timelineSession?.close());
 app.on('before-quit', event => {
-  if (!exportJob) return;
+  if (!exportJob && !spout.session) return;
   event.preventDefault();
-  exportJob.cancel();
-  exportJob.done.catch(() => {}).finally(() => app.quit());
+  exportJob?.cancel();
+  Promise.allSettled([exportJob?.done, spout.stop()]).then(() => app.quit());
 });
 app.whenReady().then(async () => {
   await createWindow();

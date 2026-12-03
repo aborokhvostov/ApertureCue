@@ -33,6 +33,7 @@ function position(asset, now, duration) {
 
 async function surfaceFrame(asset, time, clip, active) {
   if (asset.kind === 'audio') return renderer.transparent;
+  if (asset.kind === 'external-video') throw new Error('Live Spout inputs require a recorded clip for MP4 export.');
   if (!asset.url) throw new Error(`Local media is unavailable for ${asset.name}.`);
   const key = clip ?? asset.id;
   active.add(key);

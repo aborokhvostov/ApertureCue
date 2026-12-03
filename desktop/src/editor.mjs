@@ -6,6 +6,7 @@ import { installMontagePanel } from './montage-panel.mjs';
 import { prepareMontages, sampleMontage } from './montage-sampler.mjs';
 import { MontageAudio } from './montage-audio.mjs';
 import { installTimelinePanel } from './timeline-panel.mjs';
+import { parseSpoutFrame } from './spout-frame.mjs';
 
 const $ = id => document.getElementById(id);
 const canvas = $('preview'), overlay = $('handles'), stroke = overlay.getContext('2d'), movie = $('movie');
@@ -147,6 +148,8 @@ function refreshSelection() {
     return row;
   }));
   const layer = selectedLayer();
+  $('open-spout').hidden = !state.spout;
+  $('open-spout').disabled = !layer;
   $('properties').hidden = !layer;
   $('no-selection').hidden = !!layer;
   $('input-view').disabled = !layer;
@@ -160,7 +163,7 @@ function refreshSelection() {
     $('color').value = `#${layer.color.map(value => Math.round(Math.max(0, Math.min(1, value)) * 255).toString(16).padStart(2, '0')).join('')}`;
     $('generator').value = layer.generator;
     $('generator').disabled = !!layer.assetID;
-    options($('source'), [['', 'Generator'], ...state.sources.filter(source => source.url).map(source => [source.id, source.name]),
+    options($('source'), [['', 'Generator'], ...state.sources.filter(source => source.url || source.id === layer.assetID).map(source => [source.id, source.name]),
       ...state.montages.map(montage => [montage.id, `Montage · ${montage.name}`])], layer.assetID ?? '');
     options($('route'), [['', 'All outputs'], ...state.outputs.map(item => [item.id, item.name])], layer.outputID ?? '');
     $('cage-label').textContent = input ? 'Input corners' : 'Output corners';
@@ -226,6 +229,11 @@ function acquire(source, pool = sources, key = source.id) {
   let entry = pool.get(key);
   if (entry?.url === source.url) return entry;
   if (entry) retire(entry);
+  if (source.kind === 'external-video') {
+    entry = { url: source.url, texture: renderer.texture(), uploaded: false, nextPoll: 0, active: new AbortController() };
+    pool.set(key, entry);
+    return entry;
+  }
   const isPicture = ['image', 'sequence'].includes(source.kind);
   const element = isPicture ? new Image() : document.createElement(source.kind === 'audio' ? 'audio' : 'video');
   entry = { element, url: source.url, texture: source.kind !== 'audio' ? renderer.texture() : null,
@@ -255,6 +263,11 @@ function acquire(source, pool = sources, key = source.id) {
 }
 
 function retire(entry) {
+  if (entry.active) {
+    entry.active.abort();
+    renderer.forget(entry.texture);
+    return;
+  }
   if (entry.videoCallback != null) entry.element.cancelVideoFrameCallback(entry.videoCallback);
   entry.element.pause?.();
   entry.element.removeAttribute('src');
@@ -281,6 +294,7 @@ function updateMedia(now, layerIDs) {
   for (const source of state.sources) {
     if (!source.url || !layerIDs.has(source.id)) continue;
     const entry = acquire(source), element = entry.element;
+    if (source.kind === 'external-video') { updateSpout(entry); continue; }
     if (entry.isPicture) {
       if (source.sequence) {
         const seq = source.sequence, duration = seq.frames.length / seq.fps;
@@ -322,6 +336,41 @@ function updateMedia(now, layerIDs) {
     } else if (!shouldPlay && !element.paused) element.pause();
   }
   return longest;
+}
+
+function updateSpout(entry) {
+  const now = performance.now();
+  if (entry.pending || now < entry.nextPoll) return;
+  entry.nextPoll = now + 1000 / 30;
+  entry.pending = true;
+  const headers = entry.tag ? { 'If-None-Match': entry.tag } : {};
+  function clear() {
+    if (entry.uploaded) dirtyRender = true;
+    entry.uploaded = false;
+    entry.tag = undefined;
+  }
+  fetch(entry.url, { headers, signal: entry.active.signal }).then(async response => {
+    if (entry.active.signal.aborted || response.status === 304) return;
+    if (response.status === 503) throw new Error(await response.text());
+    if (response.status !== 200) { clear(); return; }
+    const frame = parseSpoutFrame(new Uint8ClampedArray(await response.arrayBuffer()));
+    if (entry.active.signal.aborted) return;
+    if (!frame) { clear(); return; }
+    const { width, height, pixels } = frame;
+    for (let i = 0; i < pixels.length; i += 4) {
+      const blue = pixels[i];
+      pixels[i] = pixels[i + 2];
+      pixels[i + 2] = blue;
+    }
+    renderer.upload(entry.texture, new ImageData(pixels, width, height));
+    entry.tag = response.headers.get('ETag');
+    entry.uploaded = true;
+    dirtyRender = true;
+  }).catch(error => {
+    if (entry.active.signal.aborted) return;
+    clear();
+    if (!entry.errorReported) { status(error.message, true); entry.errorReported = true; }
+  }).finally(() => { entry.pending = false; });
 }
 
 function updateClip(leg, active, audible, preload) {
@@ -560,6 +609,25 @@ try {
   installOBJPanel({ state: () => state, output: () => output, request });
   installMontagePanel({ state: () => state, selected: () => selected, request });
   installTimelinePanel({ state: () => state, time, request });
+  $('open-spout').addEventListener('click', () => {
+    $('spout-sender').value = state.sources.find(source => source.id === selectedLayer()?.assetID)?.sender ?? state.spout?.sender ?? '';
+    $('stop-spout').disabled = !state.spout?.sender;
+    $('spout-error').hidden = true;
+    $('spout-panel').showModal();
+  });
+  $('spout-close').addEventListener('click', () => $('spout-panel').close());
+  $('stop-spout').addEventListener('click', async () => {
+    if (await request('stopSpout')) $('spout-panel').close();
+  });
+  $('spout-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const ok = await request('connectSpout', { surfaceID: selected, sender: $('spout-sender').value.trim() });
+    if (ok) $('spout-panel').close();
+    else {
+      $('spout-error').textContent = $('status').textContent;
+      $('spout-error').hidden = false;
+    }
+  });
   $('timeline-preview').addEventListener('change', () => { sampleWanted = null; timelineFrame = null; dirtyRender = true; });
   const exportPanel = $('export-panel');
   function exportProgress(info) {
