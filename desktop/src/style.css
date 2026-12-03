@@ -50,6 +50,16 @@ fieldset { margin: 0; padding: 0; border: 0; }
 .inspector .check { display: flex; gap: 6px; }
 .inspector fieldset > button { width: calc(100% - 71px); margin: 0 0 9px 71px; }
 .inspector input[type="color"] { width: 100%; }
+.inspector-action { width: 100%; margin-top: 10px; }
+dialog { width: min(510px, calc(100vw - 32px)); padding: 19px; color: #e5ebef; background: #1b2025; border: 1px solid #454e56; border-radius: 9px; }
+dialog::backdrop { background: #080a0bb0; }
+dialog label { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 8px; align-items: center; margin-top: 8px; }
+dialog .dialog-check { display: flex; gap: 4px; }
+dialog textarea { width: 100%; resize: vertical; color: inherit; background: #14171a; border: 1px solid #454e56; padding: 8px; font: 13px ui-monospace, monospace; }
+.mask-coordinate-label { align-items: start; }
+#mask-format { color: #b6c0c9; margin: 7px 0; }
+#mask-error { color: #fec29a; }
+.dialog-actions { justify-content: flex-end; margin-top: 14px; }
 #cage { padding-top: 13px; margin-top: 13px; border-top: 1px solid #343b42; }
 #corners { display: grid; gap: 5px; }
 .corner { display: grid; grid-template-columns: 31px 1fr 1fr; align-items: center; gap: 5px; color: #aab5bf; }

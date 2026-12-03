@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { setTimeout as delay } from 'node:timers/promises';
+import { randomUUID } from 'node:crypto';
 
 function png() {
   const crc = input => {
@@ -116,6 +117,56 @@ export async function verifyDesktop({ window, call, openProject, show, send, cur
     await until(async () => await js("document.getElementById('status').textContent === 'Graphics preview restored.'") && color(await rgb(0.5, 0.25), 2),
       'A lost WebGL context did not restore the project and media', 15_000);
     console.log(`PASS ${process.platform}: forced loss and recovery of WebGL resources`);
+
+    const maskProject = (await call({ action: 'new' })).project;
+    const uuid = () => randomUUID().toUpperCase();
+    const rectangle = (left, top, right, bottom) => [{ x: left, y: top }, { x: right, y: top }, { x: right, y: bottom }, { x: left, y: bottom }];
+    const mask = (points, space, inverted = false, feather = 0) => ({ id: uuid(), name: 'Original mask', enabled: true,
+      points, settings: { space, inverted, feather } });
+    const transform = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0, px: 0, py: 0, pw: 1 };
+    const outer = { id: uuid(), name: 'Translated group', transform: { ...transform, tx: 0.2 }, enabled: true, opacity: 0.5,
+      masks: [mask(rectangle(0.07, 0, 0.46, 1), 'sourceUV')] };
+    const hole = mask(rectangle(0.37, 0.4, 0.57, 0.6), 'outputCanvas', true);
+    const handle = 0.0552285;
+    hole.curve = { nodes: [[0.47, 0.4, 1, 0], [0.57, 0.5, 0, 1], [0.47, 0.6, -1, 0], [0.37, 0.5, 0, -1]].map(([x, y, dx, dy]) =>
+      ({ anchor: { x, y }, incoming: { x: x - dx * handle, y: y - dy * handle }, outgoing: { x: x + dx * handle, y: y + dy * handle } })) };
+    const inner = { id: uuid(), name: 'Cubic cutout', parentID: outer.id, transform, enabled: true, opacity: 1, masks: [hole] };
+    Object.assign(maskProject.surfaces[0], { output: rectangle(0, 0, 1, 1), generator: 'solid', color: [1, 0, 0] });
+    const front = { ...maskProject.surfaces[0], id: uuid(), name: 'Blue test card', color: [0, 0, 1], groupID: inner.id,
+      masks: [mask(rectangle(0.1, 0, 1, 1), 'sourceUV', false, 0.12)], mask: rectangle(0, 0, 1, 0.8),
+      maskSettings: { space: 'outputCanvas', inverted: false, feather: 0 } };
+    maskProject.surfaces.push(front);
+    maskProject.groups = [outer, inner];
+    maskProject.globalMasks = [mask(rectangle(0.1, 0, 1, 1), 'outputCanvas')];
+    const maskFile = join(dir, 'Original masks.aperturecue.json');
+    await call({ action: 'save', project: maskProject, path: maskFile });
+    send(await openProject(maskFile));
+    await until(async () => {
+      const [black, red, blended, soft, cutout, legacy] = await Promise.all([
+        rgb(0.05, 0.2), rgb(0.24, 0.2), rgb(0.58, 0.24), rgb(0.33, 0.24), rgb(0.47, 0.5), rgb(0.58, 0.9)
+      ]);
+      return black.join(',') === '0,0,0' && [red, cutout, legacy].every(p => color(p, 0)) &&
+        blended[0] >= 124 && blended[0] <= 131 && blended[2] >= 124 && blended[2] <= 131 && soft[2] > 5 && soft[2] < 55;
+    }, 'Global, nested group, cubic inversion, UV feather or legacy-mask pixels did not match', 12_000);
+    await js(`(() => {
+      document.getElementById('open-masks').click();
+      const scope = document.getElementById('mask-scope');
+      scope.value = 'global:'; scope.dispatchEvent(new Event('change'));
+      const item = document.getElementById('mask-item');
+      item.value = ''; item.dispatchEvent(new Event('change'));
+      document.getElementById('mask-name').value = 'Cut upper canvas';
+      document.getElementById('mask-coordinates').value = '0 0.4\\n1 0.4\\n1 1\\n0 1';
+      document.getElementById('mask-save').click();
+    })()`);
+    await until(async () => current().dirty && (await rgb(0.58, 0.24)).join(',') === '0,0,0', 'Dialog edit did not apply a second global mask');
+    await js("document.getElementById('mask-close').click(); document.getElementById('save').click()");
+    await until(() => !current().dirty, 'Mask edits did not save');
+    const savedMasks = await call({ action: 'open', path: maskFile });
+    assert.equal(savedMasks.project.globalMasks[1].name, 'Cut upper canvas');
+    assert.deepEqual(savedMasks.project.groups[1].masks[0].curve, hole.curve);
+    await js("document.getElementById('undo').click()");
+    await until(async () => (await rgb(0.58, 0.24))[2] >= 124, 'Undo did not restore the mask composition');
+    console.log(`PASS ${process.platform}: layer, nested group and output masks, cubic hole, feather, legacy mask, dialog edit and persistence`);
 
     const fixture = process.env.APERTURECUE_TEST_SHOW;
     if (fixture) {

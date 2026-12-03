@@ -17,6 +17,10 @@ private struct Request: Decodable {
     var color: [Double]?
     var outputID: UUID?
     var clearOutput: Bool?
+    var mask: CompositionMask?
+    var maskID: UUID?
+    var maskScope: String?
+    var groupID: UUID?
 }
 
 private struct DesktopDocument: Encodable {
@@ -42,11 +46,35 @@ private struct DesktopDocument: Encodable {
         let blendMode: String
         let enabled: Bool
         let editable: Bool
+        let ancestry: [UUID]
+        let masks: [RenderMask]
         let unsupported: String?
+    }
+
+    struct RenderMask: Encodable {
+        let contour: [Point2]
+        let settings: PolygonMaskSettings
+        let legacy: Bool
+
+        static func scoped(_ masks: [CompositionMask]) throws -> [Self] {
+            try masks.filter(\.enabled).map { mask in
+                let contour = try mask.curve?.flattened(tolerance: 0.25 / 4096, maximumSegments: 512) ?? mask.polygon()
+                return Self(contour: contour, settings: mask.settings, legacy: false)
+            }
+        }
+    }
+
+    struct CompositeGroup: Encodable {
+        let inverse: [Double]
+        let opacity: Double
+        let blendMode: String
+        let masks: [RenderMask]
     }
 
     let project: Project
     let layers: [Layer]
+    let groups: [String: CompositeGroup]
+    let globalMasks: [RenderMask]
     let warnings: [String]
     let presentationIssues: [String: String]
 
@@ -54,11 +82,28 @@ private struct DesktopDocument: Encodable {
         self.project = project
         try ProjectStore.validate(project)
         let assets = Dictionary(uniqueKeysWithValues: project.assets.map { ($0.id, $0) })
+        let indexedGroups = Dictionary(uniqueKeysWithValues: project.groups.map { ($0.id, $0) })
+        groups = try Dictionary(uniqueKeysWithValues: project.groups.filter(\.composites).map { group in
+            let inverse = try GroupEngine.worldTransform(for: group.id, groups: project.groups).inverse()
+            return (group.id.uuidString, CompositeGroup(inverse: inverse.values, opacity: group.opacity,
+                blendMode: group.blendMode, masks: try RenderMask.scoped(group.masks)))
+        })
+        globalMasks = try RenderMask.scoped(project.globalMasks)
         let resolved = try GroupEngine.resolveForComposition(surfaces: project.surfaces, groups: project.groups)
         layers = try resolved.map { surface in
             let unsupported = Self.unsupported(surface, assets: assets)
             let shape = surface.shape
             let stroke = shape.isStroke ? try StrokeGeometry.samples(surface: surface) : []
+            var ancestry: [UUID] = []
+            var cursor = surface.groupID
+            while let id = cursor, let group = indexedGroups[id] {
+                if group.composites { ancestry.append(id) }
+                cursor = group.parentID
+            }
+            var masks = try RenderMask.scoped(surface.masks)
+            if !surface.mask.isEmpty {
+                masks.append(RenderMask(contour: surface.mask, settings: surface.maskSettings, legacy: true))
+            }
             return Layer(id: surface.id, name: surface.name, assetID: surface.mediaID, outputID: surface.outputID,
                 shape: shape, triangle: surface.triangleVertices, stroke: stroke, strokeWidth: surface.stroke.width,
                 output: surface.output, input: surface.input,
@@ -67,11 +112,12 @@ private struct DesktopDocument: Encodable {
                 generator: surface.generator, color: surface.color, opacity: surface.opacity,
                 brightness: surface.brightness, gamma: surface.gamma, feather: surface.feather,
                 blendMode: surface.blendMode, enabled: surface.enabled,
-                editable: !project.geometryLockedSurfaceIDs.contains(surface.id), unsupported: unsupported)
+                editable: !project.geometryLockedSurfaceIDs.contains(surface.id), ancestry: ancestry.reversed(),
+                masks: masks, unsupported: unsupported)
         }
         var warnings: [String] = []
-        if project.groups.contains(where: \.composites) || !project.globalMasks.isEmpty {
-            warnings.append("Group effects, group masks and global masks require the macOS compositor.")
+        if project.groups.contains(where: { $0.effects != .init() }) {
+            warnings.append("Group color effects require the macOS compositor.")
         }
         if project.outputs.contains(where: { $0.edgeBlend != .init() }) { warnings.append("This project uses edge blending.") }
         if project.liveOBJScene != nil { warnings.append("This project contains a live 3D model.") }
@@ -82,8 +128,11 @@ private struct DesktopDocument: Encodable {
         var issues: [String: String] = [:]
         for output in project.outputs {
             let reason: String?
-            if project.groups.contains(where: \.composites) || !project.globalMasks.isEmpty {
-                reason = "This project uses group or global composition effects."
+            if layers.contains(where: { layer in
+                layer.enabled && (layer.outputID == nil || layer.outputID == output.id) &&
+                layer.ancestry.contains { id in indexedGroups[id].map { $0.effects != .init() } ?? false }
+            }) {
+                reason = "This output uses group color effects."
             } else if output.edgeBlend != .init() {
                 reason = "This output uses edge blending."
             } else if let model = project.liveOBJScene, model.outputID == nil || model.outputID == output.id {
@@ -103,7 +152,6 @@ private struct DesktopDocument: Encodable {
     private static func unsupported(_ layer: Surface, assets: [UUID: MediaAsset]) -> String? {
         if !layer.mesh.isEmpty || !layer.inputMesh.isEmpty || layer.bezierWarp != nil || layer.inputWarp != nil { return "Mesh warp" }
         if layer.materialID != nil || layer.effects != .init() { return "Material or color effect" }
-        if !layer.mask.isEmpty || !layer.masks.isEmpty { return "Layer mask" }
         if layer.feedbackOutputID != nil { return "Output feedback" }
         guard let id = layer.mediaID else { return nil }
         guard let asset = assets[id] else { return "Montage source" }
@@ -205,6 +253,32 @@ private func desktop(_ request: Request) throws -> DesktopDocument {
     }
     if request.action == "addOutput" {
         project.outputs.append(OutputConfig(name: "Output \(project.outputs.count + 1)"))
+        return try DesktopDocument(project)
+    }
+    if request.action == "saveMask" || request.action == "removeMask" {
+        func update(_ masks: inout [CompositionMask]) throws {
+            if let mask = request.mask, request.action == "saveMask" {
+                if let index = masks.firstIndex(where: { $0.id == mask.id }) { masks[index] = mask }
+                else { masks.append(mask) }
+            } else if let id = request.maskID, let index = masks.firstIndex(where: { $0.id == id }), request.action == "removeMask" {
+                masks.remove(at: index)
+            } else { throw ProjectError.invalid("choose a mask to edit") }
+        }
+        switch request.maskScope {
+        case "global": try update(&project.globalMasks)
+        case "group":
+            guard let index = project.groups.firstIndex(where: { $0.id == request.groupID }) else {
+                throw ProjectError.invalid("select a group")
+            }
+            try update(&project.groups[index].masks)
+        case "layer":
+            guard let index = project.surfaces.firstIndex(where: { $0.id == request.surfaceID }),
+                  !project.geometryLockedSurfaceIDs.contains(project.surfaces[index].id) else {
+                throw ProjectError.invalid("select an unlocked surface")
+            }
+            try update(&project.surfaces[index].masks)
+        default: throw ProjectError.invalid("choose a mask scope")
+        }
         return try DesktopDocument(project)
     }
     guard let id = request.surfaceID, let index = project.surfaces.firstIndex(where: { $0.id == id }) else {

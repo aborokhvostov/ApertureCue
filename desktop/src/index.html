@@ -55,6 +55,7 @@
         <div id="corners"></div>
         <button id="apply-mapping" type="submit">Apply mapping</button>
       </form>
+      <button id="open-masks" class="inspector-action">Masks…</button>
       <div id="scope" role="note"></div>
     </aside>
   </main>
@@ -66,6 +67,24 @@
       <canvas id="tracks" aria-label="Light and vector simulation" width="960" height="130"></canvas>
     </div>
   </main>
+  <dialog id="mask-panel" aria-labelledby="mask-heading">
+    <form id="mask-form">
+      <h2 id="mask-heading">Composition masks</h2>
+      <label>Scope <select id="mask-scope"></select></label>
+      <label>Mask <select id="mask-item"></select></label>
+      <fieldset id="mask-fields">
+        <label>Name <input id="mask-name" maxlength="120" required></label>
+        <label>Contour <select id="mask-shape"><option value="polygon">Polygon</option><option value="bezier">Cubic Bézier</option></select></label>
+        <label>Space <select id="mask-space"><option value="outputCanvas">Output canvas</option><option value="sourceUV">Source UV / group plane</option></select></label>
+        <label>Feather <input id="mask-feather" type="number" min="0" max="0.5" step="any" required></label>
+        <div class="line"><label class="dialog-check"><input id="mask-enabled" type="checkbox"> Enabled</label><label class="dialog-check"><input id="mask-invert" type="checkbox"> Invert</label></div>
+        <label class="mask-coordinate-label">Coordinates <textarea id="mask-coordinates" rows="6" required spellcheck="false"></textarea></label>
+        <p id="mask-format"></p>
+      </fieldset>
+      <p id="mask-error" role="alert" hidden></p>
+      <div class="line dialog-actions"><button id="mask-close" type="button">Close</button><button id="mask-remove" type="button">Remove</button><button id="mask-save" type="submit" class="primary">Apply mask</button></div>
+    </form>
+  </dialog>
   <footer id="status" role="status" aria-live="polite"></footer>
 </body>
 </html>

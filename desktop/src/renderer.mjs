@@ -6,6 +6,46 @@ void main() {
   gl_Position = vec4(canvasPoint.x * 2.0 - 1.0, 1.0 - canvasPoint.y * 2.0, 0.0, 1.0);
 }`;
 
+const maskSource = `
+uniform int maskCount;
+uniform vec4 maskStyle[9];
+uniform sampler2D maskPoints;
+uniform mat3 maskInverse;
+
+vec2 maskPoint(int index) {
+  return texelFetch(maskPoints, ivec2(index % 256, index / 256), 0).rg;
+}
+
+float maskCoverage(vec2 uv, vec2 screen) {
+  float alpha = 1.0;
+  for (int k = 0; k < maskCount; ++k) {
+    vec4 style = maskStyle[k];
+    int flags = int(style.w), count = int(style.x), offset = int(style.y);
+    vec3 q = maskInverse * vec3((flags & 1) != 0 ? screen : uv, 1.0);
+    vec2 p = (flags & 1) != 0 ? screen : q.xy / q.z;
+    if (any(isnan(p)) || any(isinf(p))) return 0.0;
+    bool inside = false;
+    float distance = 1e20;
+    vec2 b = maskPoint(offset + count - 1);
+    for (int i = 0; i < count; ++i) {
+      vec2 a = maskPoint(offset + i), edge = b - a;
+      float squared = dot(edge, edge);
+      float t = squared > 0.0 ? clamp(dot(p - a, edge) / squared, 0.0, 1.0) : 0.0;
+      distance = min(distance, length(p - a - t * edge));
+      if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+      b = a;
+    }
+    inside = inside || distance == 0.0;
+    bool inverted = (flags & 2) != 0;
+    float signedDistance = (inside != inverted) ? distance : -distance;
+    float coverage = (flags & 4) != 0 ? (inside != inverted ? 1.0 : 0.0)
+      : clamp(signedDistance / max(fwidth(signedDistance), 1e-7) + 0.5, 0.0, 1.0);
+    float soft = style.z > 0.0 ? smoothstep(0.0, style.z, max(signedDistance, 0.0)) : 1.0;
+    alpha *= coverage * soft;
+  }
+  return alpha;
+}`;
+
 const fragmentSource = `#version 300 es
 precision highp float;
 precision highp int;
@@ -26,6 +66,7 @@ uniform float gamma;
 uniform float brightness;
 uniform float feather;
 uniform bool useImage;
+${maskSource}
 
 float cross2(vec2 a, vec2 b) { return a.x*b.y - a.y*b.x; }
 vec2 project(mat3 matrix, vec2 point) {
@@ -70,8 +111,21 @@ void main() {
     texel = vec4(vec3(mix(0.18, 0.86, checker)), 1.0);
   }
   vec3 tinted = pow(clamp(texel.rgb * color * brightness, 0.0, 1.0), vec3(1.0 / gamma));
-  float alpha = texel.a * opacity * (feather > 0.0 ? smoothstep(0.0, feather, border) : 1.0);
+  float alpha = texel.a * opacity * maskCoverage(uv, canvasPoint) * (feather > 0.0 ? smoothstep(0.0, feather, border) : 1.0);
   pixel = vec4(tinted * alpha, alpha);
+}`;
+
+const postSource = `#version 300 es
+precision highp float;
+precision highp int;
+in vec2 canvasPoint;
+out vec4 pixel;
+uniform sampler2D image;
+uniform float opacity;
+${maskSource}
+void main() {
+  vec4 premul = texture(image, vec2(canvasPoint.x, 1.0 - canvasPoint.y));
+  pixel = premul * opacity * maskCoverage(canvasPoint, canvasPoint);
 }`;
 
 function build(gl, type, source) {
@@ -83,6 +137,8 @@ function build(gl, type, source) {
 }
 
 function columnMajor(m) { return [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]]; }
+const identity = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+const fullFrame = [0, 0, 1, 0, 1, 1, 0, 1];
 const shapeCodes = { quad: 0, triangle: 1, ellipse: 2, line: 3, bezier: 3 };
 const generatorCodes = { checker: 0, gradient: 1, solid: 2, grid: 3 };
 
@@ -91,21 +147,32 @@ export class ProjectRenderer {
     this.canvas = canvas;
     const gl = this.gl = canvas.getContext('webgl2', { alpha: false, antialias: false, preserveDrawingBuffer: true });
     if (!gl) throw new Error('This desktop session could not initialize WebGL 2.');
-    const program = gl.createProgram();
-    gl.attachShader(program, build(gl, gl.VERTEX_SHADER, vertexSource));
-    gl.attachShader(program, build(gl, gl.FRAGMENT_SHADER, fragmentSource));
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
-    gl.useProgram(program);
-    this.uniforms = Object.fromEntries(['corners', 'worldToLocal', 'localToSource', 'image', 'stroke', 'color', 'triangle',
-      'kind', 'generator', 'strokeCount', 'strokeWidth', 'opacity', 'gamma', 'brightness', 'feather', 'useImage'].map(
-      name => [name, gl.getUniformLocation(program, name)]));
-    gl.uniform1i(this.uniforms.image, 0);
-    gl.uniform1i(this.uniforms.stroke, 1);
+    const maskUniforms = ['corners', 'image', 'opacity', 'maskCount', 'maskStyle[0]', 'maskPoints', 'maskInverse'];
+    this.layerPass = this.program(fragmentSource, [...maskUniforms, 'worldToLocal', 'localToSource', 'stroke', 'color', 'triangle',
+      'kind', 'generator', 'strokeCount', 'strokeWidth', 'gamma', 'brightness', 'feather', 'useImage']);
+    this.postPass = this.program(postSource, maskUniforms);
+    gl.useProgram(this.layerPass.handle);
+    gl.uniform1i(this.layerPass.u.stroke, 1);
     this.white = this.texture();
     this.strokes = new Map();
+    this.masks = new Map();
+    this.targets = [];
     gl.enable(gl.BLEND);
     gl.clearColor(0, 0, 0, 1);
+  }
+
+  program(fragment, names) {
+    const gl = this.gl, handle = gl.createProgram();
+    const shaders = [build(gl, gl.VERTEX_SHADER, vertexSource), build(gl, gl.FRAGMENT_SHADER, fragment)];
+    for (const shader of shaders) gl.attachShader(handle, shader);
+    gl.linkProgram(handle);
+    for (const shader of shaders) gl.deleteShader(shader);
+    if (!gl.getProgramParameter(handle, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(handle));
+    gl.useProgram(handle);
+    const u = Object.fromEntries(names.map(name => [name, gl.getUniformLocation(handle, name)]));
+    gl.uniform1i(u.image, 0);
+    gl.uniform1i(u.maskPoints, 2);
+    return { handle, u };
   }
 
   texture() {
@@ -130,10 +197,15 @@ export class ProjectRenderer {
 
   forget(texture) { this.gl.deleteTexture(texture); }
 
-  prepare(layers) {
+  prepare(layers, groups, globalMasks) {
     const gl = this.gl;
     for (const texture of this.strokes.values()) gl.deleteTexture(texture);
     this.strokes.clear();
+    for (const mask of this.masks.values()) gl.deleteTexture(mask.texture);
+    this.masks.clear();
+    for (const layer of layers) this.prepareMasks(layer.id, layer.masks);
+    for (const [id, group] of Object.entries(groups)) this.prepareMasks(`group:${id}`, group.masks);
+    this.prepareMasks('global', globalMasks);
     gl.activeTexture(gl.TEXTURE1);
     for (const layer of layers) {
       if (!layer.stroke.length) continue;
@@ -147,14 +219,78 @@ export class ProjectRenderer {
     }
   }
 
-  draw(layers, textureFor) {
-    const gl = this.gl, u = this.uniforms;
-    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    for (const layer of layers) {
-      if (!layer.enabled || layer.opacity <= 0 || layer.unsupported) continue;
+  prepareMasks(key, masks) {
+    if (!masks.length) return;
+    const gl = this.gl, style = [], coordinates = [];
+    for (const { contour, settings, legacy } of masks) {
+      const flags = Number(settings.space === 'outputCanvas') | (Number(settings.inverted) << 1) | (Number(legacy) << 2);
+      style.push(contour.length, coordinates.length / 2, settings.feather, flags);
+      for (const point of contour) coordinates.push(point.x, point.y);
+    }
+    const rows = Math.ceil(coordinates.length / 512), flat = new Float32Array(rows * 512);
+    flat.set(coordinates);
+    const texture = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG32F, 256, rows, 0, gl.RG, gl.FLOAT, flat);
+    this.masks.set(key, { texture, style, count: masks.length });
+  }
+
+  bindMasks(u, key, inverse = identity) {
+    const gl = this.gl, mask = this.masks.get(key);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, mask?.texture ?? this.white);
+    gl.uniform1i(u.maskCount, mask?.count ?? 0);
+    if (!mask) return;
+    gl.uniform4fv(u['maskStyle[0]'], mask.style);
+    gl.uniformMatrix3fv(u.maskInverse, false, columnMajor(inverse));
+  }
+
+  blend(mode) {
+    const gl = this.gl;
+    const src = mode === 'multiply' ? gl.DST_COLOR : gl.ONE;
+    const dst = mode === 'add' ? gl.ONE : mode === 'screen' ? gl.ONE_MINUS_SRC_COLOR : gl.ONE_MINUS_SRC_ALPHA;
+    gl.blendFuncSeparate(src, dst, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  }
+
+  intermediate(depth) {
+    const gl = this.gl, { width, height } = this.canvas;
+    if (this.targets[depth]) return this.targets[depth];
+    if ((depth + 1) * width * height > 67108864) throw new Error('The composition exceeds the intermediate texture budget.');
+    const texture = this.texture();
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    const framebuffer = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+      gl.deleteFramebuffer(framebuffer);
+      gl.deleteTexture(texture);
+      throw new Error('Could not allocate an intermediate composition buffer.');
+    }
+    return this.targets[depth] = { framebuffer, texture };
+  }
+
+  composite(texture, opacity, mode, masks, inverse) {
+    const gl = this.gl, { handle, u } = this.postPass;
+    gl.useProgram(handle);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.uniform2fv(u.corners, fullFrame);
+    gl.uniform1f(u.opacity, opacity);
+    this.bindMasks(u, masks, inverse);
+    this.blend(mode);
+    gl.drawArrays(gl.TRIANGLE_FAN, 0, 4);
+  }
+
+  drawLayer(layer, textureFor, maskKey) {
+      const gl = this.gl, { handle, u } = this.layerPass;
       const texture = layer.assetID ? textureFor(layer.assetID) : null;
-      if (layer.assetID && !texture) continue;
+      if (layer.assetID && !texture) return;
+      gl.useProgram(handle);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, texture || this.white);
       gl.activeTexture(gl.TEXTURE1);
@@ -170,10 +306,60 @@ export class ProjectRenderer {
       gl.uniform1i(u.strokeCount, layer.stroke.length);
       gl.uniform1f(u.strokeWidth, layer.strokeWidth);
       for (const key of ['opacity', 'brightness', 'gamma', 'feather']) gl.uniform1f(u[key], layer[key]);
-      const src = layer.blendMode === 'multiply' ? gl.DST_COLOR : gl.ONE;
-      const dst = layer.blendMode === 'add' ? gl.ONE : layer.blendMode === 'screen' ? gl.ONE_MINUS_SRC_COLOR : gl.ONE_MINUS_SRC_ALPHA;
-      gl.blendFuncSeparate(src, dst, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      this.bindMasks(u, maskKey);
+      this.blend(layer.blendMode);
       gl.drawArrays(gl.TRIANGLE_FAN, 0, 4);
+  }
+
+  draw(layers, textureFor, groups, inspectSource) {
+    const gl = this.gl, { width, height } = this.canvas;
+    if (width !== this.width || height !== this.height) {
+      for (const { texture, framebuffer } of this.targets) {
+        gl.deleteFramebuffer(framebuffer);
+        gl.deleteTexture(texture);
+      }
+      this.targets = [];
+      this.width = width; this.height = height;
+    }
+    gl.viewport(0, 0, width, height);
+    const useGlobal = !inspectSource && this.masks.has('global');
+    const visible = layers.filter(layer => layer.enabled && layer.opacity > 0 && !layer.unsupported);
+    const clear = (framebuffer, alpha) => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+      gl.clearColor(0, 0, 0, alpha);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    };
+    const visit = (start, end, level, framebuffer) => {
+      for (let index = start; index < end;) {
+        const layer = visible[index];
+        const id = inspectSource ? null : layer.ancestry[level];
+        if (!id) {
+          this.drawLayer(layer, textureFor, inspectSource ? null : layer.id);
+          index++;
+          continue;
+        }
+        let stop = index + 1;
+        while (stop < end && visible[stop].ancestry[level] === id) stop++;
+        const group = groups[id];
+        const target = this.intermediate(level + Number(useGlobal));
+        clear(target.framebuffer, 0);
+        visit(index, stop, level + 1, target.framebuffer);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+        this.composite(target.texture, group.opacity, group.blendMode, `group:${id}`, group.inverse);
+        index = stop;
+      }
+    };
+    const frame = useGlobal ? this.intermediate(0) : null;
+    clear(frame?.framebuffer ?? null, 1);
+    try {
+      visit(0, visible.length, 0, frame?.framebuffer ?? null);
+      if (frame) {
+        clear(null, 1);
+        this.composite(frame.texture, 1, 'normal', 'global');
+      }
+    } catch (error) {
+      clear(null, 1);
+      throw error;
     }
   }
 }

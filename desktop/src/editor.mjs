@@ -1,5 +1,6 @@
 import { ProjectRenderer } from './renderer.mjs';
 import { readDMX, dmxAt, readVectors, drawTracks } from './tracks.mjs';
+import { installMaskPanel } from './mask-panel.mjs';
 
 const $ = id => document.getElementById(id);
 const canvas = $('preview'), overlay = $('handles'), stroke = overlay.getContext('2d'), movie = $('movie');
@@ -27,12 +28,13 @@ function geometry() { return drag?.points ?? (input ? selectedLayer()?.input : s
 function time() { return isPlaying ? paused + (performance.now() - startTime) / 1000 : paused; }
 
 async function request(action, values = {}) {
-  if (busy) return;
+  if (busy) return false;
   busy = true;
   try {
     apply(await aperture.request(action, values));
     if (action !== 'state') status(state.show ? `Playing ${state.show.name}` : `${state.layers.length} surfaces · ${state.outputs.length} outputs`);
-  } catch (error) { status(error.message, true); }
+    return true;
+  } catch (error) { status(error.message, true); return false; }
   finally { busy = false; }
 }
 
@@ -72,7 +74,7 @@ function apply(next) {
   $('present').disabled = display == null || (!state.show && !output);
   options($('display'), state.displays.map(item => [item.id, `${item.name} · ${item.width}×${item.height}`]), display);
   options($('output'), state.outputs.map(item => [item.id, item.name]), output);
-  if (geometryChanged && !graphicsLost) renderer.prepare(state.layers);
+  if (geometryChanged && !graphicsLost) renderer.prepare(state.layers, state.groups, state.globalMasks);
   $('editor').hidden = !!state.show;
   $('show').hidden = !state.show;
   applyShow(state.show);
@@ -269,7 +271,10 @@ function draw() {
     const seconds = position % 60;
     $('clock').textContent = `${Math.floor(position / 60)}:${seconds.toFixed(3).padStart(6, '0')}`;
     if (dirtyRender) {
-      renderer.draw(layers, id => sources.get(id)?.uploaded ? sources.get(id).texture : null);
+      try {
+        renderer.draw(layers, id => sources.get(id)?.uploaded ? sources.get(id).texture : null,
+          state.groups, input && !state.presenting);
+      } catch (error) { status(error.message, true); }
       dirtyRender = false;
     }
   } else if (state?.show) updateShowTracks();
@@ -350,13 +355,14 @@ try {
   canvas.addEventListener('webglcontextrestored', () => {
     try {
       renderer = new ProjectRenderer(canvas);
-      if (state) renderer.prepare(state.layers);
+      if (state) renderer.prepare(state.layers, state.groups, state.globalMasks);
       graphicsLost = false;
       dirtyRender = true;
       status('Graphics preview restored.');
     } catch (error) { status(error.message, true); }
   });
   options($('new-shape'), kinds, 'quad');
+  installMaskPanel({ state: () => state, selected: () => selected, request });
   options($('generator'), [['checker', 'Checker'], ['gradient', 'Gradient'], ['solid', 'Solid'], ['grid', 'Grid']], 'checker');
   for (const [button, action] of Object.entries({ open: 'open', save: 'save', 'open-show': 'openShow', 'close-show': 'closeShow',
     undo: 'undo', redo: 'redo', 'add-output': 'addOutput' })) $(button).addEventListener('click', () => request(action));
