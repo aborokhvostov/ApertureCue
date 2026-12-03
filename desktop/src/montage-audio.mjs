@@ -12,7 +12,7 @@ export class MontageAudio {
 
   resume() {
     this.context ??= new AudioContext();
-    this.context.resume().catch(error => this.report(error.message));
+    return this.context.resume();
   }
 
   cached(asset) {

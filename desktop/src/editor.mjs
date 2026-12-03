@@ -16,6 +16,7 @@ const clips = new Map();
 let montagePlans = new Map(), montageFrames = new Map();
 let state, renderer, selected, output, display, input = false, drag, dirtyRender = true;
 let isPlaying = false, paused = 0, startTime = 0, showKey, lightTrack, vectorTrack;
+let startingPlayback = false, playGeneration = 0;
 let showGeneration = 0, showFrame = -1, busy = false;
 let graphicsLost = false;
 const montageAudio = new MontageAudio(track, message => status(message, true));
@@ -430,14 +431,26 @@ function updateShowTracks(force = false) {
   showFrame = frame;
 }
 
-function togglePlay(next) {
+async function togglePlay(next) {
+  const generation = ++playGeneration;
   paused = time();
-  isPlaying = next;
-  if (next && paused >= Number($('time').max)) paused = 0;
+  startingPlayback = false;
+  isPlaying = false;
+  $('play').textContent = 'Play';
+  if (!next) { montageAudio.update([], false); return; }
+  if (paused >= Number($('time').max)) paused = 0;
+  if (montagePlans.size) {
+    startingPlayback = true;
+    $('play').textContent = 'Starting…';
+    try { await montageAudio.resume(); }
+    catch (error) { if (generation === playGeneration) status(error.message, true); }
+    if (generation !== playGeneration) return;
+  }
+  startingPlayback = false;
   startTime = performance.now();
-  if (next && montagePlans.size) montageAudio.resume();
-  if (!next) montageAudio.update([], false);
-  $('play').textContent = next ? 'Pause' : 'Play';
+  isPlaying = true;
+  advanceMontageAudio();
+  $('play').textContent = 'Pause';
 }
 
 function canvasPoint(event) {
@@ -491,7 +504,7 @@ try {
     const points = [...$('corners').children].map(row => Object.fromEntries([...row.querySelectorAll('input')].map(field => [field.dataset.axis, field.valueAsNumber])));
     request('cage', { surfaceID: selected, input, points });
   });
-  $('play').addEventListener('click', () => togglePlay(!isPlaying));
+  $('play').addEventListener('click', () => togglePlay(!isPlaying && !startingPlayback));
   $('time').addEventListener('input', event => { paused = Number(event.target.value); startTime = performance.now(); });
   $('universe').addEventListener('change', () => updateShowTracks(true));
   movie.addEventListener('error', () => { if (state?.show) status('This media runtime could not decode the show MP4.', true); });
