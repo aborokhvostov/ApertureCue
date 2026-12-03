@@ -7,6 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
 import { prepareMontages, sampleMontage } from '../src/montage-sampler.mjs';
 import { verifyMontageExport, verifyShowExport } from './show-export.mjs';
+import { verifyLiveShow } from './live-show.mjs';
 
 function png(reverse = false) {
   const crc = input => {
@@ -428,6 +429,11 @@ export async function verifyDesktop({ window, call, openProject, show, send, cur
           `video/media clock peak ${(clocks.peak * 1000).toFixed(0)}ms (${clocks.count} frames)`);
       }
     } else console.log('SKIP portable movie fixture (APERTURECUE_TEST_SHOW is unset)');
+
+    if (process.env.APERTURECUE_TEST_LIVE_SECONDS) {
+      await verifyLiveShow({ directory: dir, call, openProject, send, js, until, rgb, memoryKB },
+        Number(process.env.APERTURECUE_TEST_LIVE_SECONDS));
+    }
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

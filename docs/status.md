@@ -19,6 +19,8 @@ AppKit editor и Metal compositor: PNG/AVFoundation video, quad/triangle/ellipse
 
 ## Текущий этап
 
+**Этап 10 · кандидат длительного прогона.** Electron обновляет видеотекстуру по уведомлению о новом кадре. На Apple Silicon локальный 25-секундный сценарий 1920×1080 с двумя видео 1280×720, масками, OBJ и переходом зарегистрировал 1039 отрисовок. Для каждого видео было 592 обновления текстуры при 599 кадрах по счётчику Chromium и 0 отбросов. Тот же сценарий настроен на 30 минут в Windows и Ubuntu CI.
+
 **Этап 10 · опубликован Preview 3 для Windows и Ubuntu x64.** Исправлено зависание FFmpeg. Таймлайн воспроизводит вызовы сцен и переходы, H.264/AAC MP4 включает монтаж и звук. На Windows Server 2025 и Ubuntu 24.04 прошли по 244 XCTest, установка, экспорт, отмена, пятиминутный показ и удаление. Windows показала 5735 кадров, Ubuntu 5763, без отбросов. На обеих системах отклонение смены тона в декодированном MP4 составило 5 мс. [Preview 3](https://github.com/aborokhvostov/ApertureCue/releases/tag/v0.1.0-stage10-preview.3) · [Отчёт](verification/stage-10/desktop-preview-3.md) · [CI](https://github.com/aborokhvostov/ApertureCue/actions/runs/47108823240)
 
 **Этап 10 · опубликован Preview 2 для Windows и Ubuntu x64.** В редактор перенесены полигональные и кривые маски слоя, группы и выхода, живой OBJ с глубиной и освещением, монтаж изображений, видео и отдельных аудиодорожек. Точный коммит `ed62fa2` прошёл по 244 XCTest и сквозной прогон архивов на обеих платформах. Проверены переход к обрезанному H.264, задержка готовности звука и 60 секунд повторного показа `.acshow` на виртуальных дисплеях. [Preview 2](https://github.com/aborokhvostov/ApertureCue/releases/tag/v0.1.0-stage10-preview.2) · [Журнал приёмки](verification/stage-10/desktop-preview-2.md)

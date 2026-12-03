@@ -230,7 +230,7 @@ function acquire(source, pool = sources, key = source.id) {
   const element = isPicture ? new Image() : document.createElement(source.kind === 'audio' ? 'audio' : 'video');
   entry = { element, url: source.url, texture: source.kind !== 'audio' ? renderer.texture() : null,
     uploaded: false, isPicture, last: NaN, expected: null };
-  const loaded = () => { entry.last = NaN; dirtyRender = true; };
+  const loaded = () => { entry.last = NaN; entry.videoDirty = true; dirtyRender = true; };
   for (const event of ['load', 'loadeddata', 'seeked']) element.addEventListener(event, loaded);
   element.addEventListener('error', () => {
     entry.uploaded = false;
@@ -238,12 +238,22 @@ function acquire(source, pool = sources, key = source.id) {
     dirtyRender = true;
   });
   if (!isPicture) { element.preload = 'auto'; element.playsInline = true; }
+  if (source.kind === 'video') {
+    function observeFrame() {
+      entry.videoCallback = element.requestVideoFrameCallback(() => {
+        entry.videoDirty = true;
+        observeFrame();
+      });
+    }
+    observeFrame();
+  }
   if (!source.sequence) element.src = source.url;
   pool.set(key, entry);
   return entry;
 }
 
 function retire(entry) {
+  if (entry.videoCallback != null) entry.element.cancelVideoFrameCallback(entry.videoCallback);
   entry.element.pause?.();
   entry.element.removeAttribute('src');
   if (!entry.isPicture) entry.element.load();
@@ -296,7 +306,7 @@ function updateMedia(now, layerIDs) {
       entry.starting = true;
       element.play().catch(() => {}).finally(() => { entry.starting = false; });
     } else if (!shouldPlay && !element.paused) element.pause();
-    if (entry.texture && !element.seeking && element.readyState >= 2 && entry.last !== element.currentTime) upload(entry, element.currentTime);
+    if (entry.texture) uploadVideo(entry);
   }
   return longest;
 }
@@ -331,7 +341,7 @@ function updateClip(leg, active, audible, preload) {
     entry.starting = true;
     element.play().catch(() => {}).finally(() => { entry.starting = false; });
   } else if (!shouldPlay && !element.paused) element.pause();
-  if (entry.texture && !element.seeking && element.readyState >= 2 && entry.last !== element.currentTime) upload(entry, element.currentTime);
+  if (entry.texture) uploadVideo(entry);
   return entry.uploaded ? entry.texture : null;
 }
 
@@ -390,6 +400,13 @@ function upload(entry, time) {
   renderer.upload(entry.texture, entry.element);
   entry.uploaded = true;
   dirtyRender = true;
+}
+
+function uploadVideo(entry) {
+  const video = entry.element;
+  if (!entry.videoDirty || video.seeking || video.readyState < 2) return;
+  entry.videoDirty = false;
+  upload(entry, video.currentTime);
 }
 
 function editableView(layers) {
