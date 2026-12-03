@@ -129,14 +129,23 @@ int wmain(int argc, wchar_t** argv) {
     spout.SetReceiverName(name.c_str());
     FrameReader reader(device.Get(), context.Get());
     std::uint64_t sequence = 0;
+    HANDLE activeHandle = nullptr;
     std::vector<char> pixels;
     while (true) {
         unsigned width = 0, height = 0;
         HANDLE handle = nullptr;
         DWORD format = 0;
-        if (spout.GetSenderInfo(name.c_str(), width, height, handle, format) && width && height &&
-            width <= 1280 && height <= 720 && supported(static_cast<DXGI_FORMAT>(format)) &&
-            spout.ReceiveTexture() && spout.IsFrameNew()) {
+        const bool available = spout.GetSenderInfo(name.c_str(), width, height, handle, format) && handle &&
+            width && height && width <= 1280 && height <= 720 && supported(static_cast<DXGI_FORMAT>(format));
+        if (activeHandle && (!available || activeHandle != handle)) {
+            spout.ReleaseReceiver();
+            activeHandle = nullptr;
+        }
+        if (!available) { std::this_thread::sleep_for(33ms); continue; }
+        activeHandle = handle;
+        const bool received = spout.ReceiveTexture();
+        const bool updated = spout.IsUpdated();
+        if (received && !updated && spout.IsFrameNew()) {
             D3D11_TEXTURE2D_DESC desc{};
             if (reader.read(spout.GetSenderTexture(), desc, pixels) && !publish(folder, producer, ++sequence, desc, pixels)) {
                 std::cerr << "Could not publish a frame to the selected inbox\n";
