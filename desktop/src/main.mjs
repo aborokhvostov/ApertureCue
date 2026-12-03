@@ -2,13 +2,15 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, protocol, screen, session } 
 import { readFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { coreCall } from './bridge.mjs';
+import { coreCall, FrameSession } from './bridge.mjs';
 import { MediaRegistry } from './media.mjs';
+import { exportMP4, exportSettings } from './export-mp4.mjs';
 
 const folder = dirname(fileURLToPath(import.meta.url));
 const root = resolve(folder, '..');
 const origin = 'apcue://desktop';
 const page = `${origin}/index.html`;
+const exportPage = `${origin}/export.html`;
 const media = new MediaRegistry();
 const suffix = process.platform === 'win32' ? '.exe' : '';
 const executable = process.env.APERTURECUE_CORE || (app.isPackaged
@@ -18,13 +20,17 @@ const files = new Map(Object.entries({
   '/index.html': 'text/html', '/style.css': 'text/css', '/editor.mjs': 'text/javascript',
   '/renderer.mjs': 'text/javascript', '/tracks.mjs': 'text/javascript', '/mask-panel.mjs': 'text/javascript',
   '/obj-pass.mjs': 'text/javascript', '/gl-program.mjs': 'text/javascript', '/obj-panel.mjs': 'text/javascript',
-  '/montage-sampler.mjs': 'text/javascript', '/montage-panel.mjs': 'text/javascript', '/montage-audio.mjs': 'text/javascript'
+  '/montage-sampler.mjs': 'text/javascript', '/montage-panel.mjs': 'text/javascript', '/montage-audio.mjs': 'text/javascript',
+  '/timeline-panel.mjs': 'text/javascript', '/export.html': 'text/html', '/export-renderer.mjs': 'text/javascript'
 }));
 const undo = [], redo = [];
 let window, document, documentPath, baseline, openedShow, presentation;
+let timelineSession, timelineDocument;
+let exportJob;
 let documentGeneration = 0;
 let pending = Promise.resolve();
 const test = process.argv.includes('--desktop-self-test');
+if (test && process.env.APERTURECUE_TEST_PROFILE) app.setPath('userData', process.env.APERTURECUE_TEST_PROFILE);
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'apcue', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true }}]);
 
@@ -55,6 +61,8 @@ function current() {
     width: display.bounds.width, height: display.bounds.height, primary: display.id === screen.getPrimaryDisplay().id }));
   return { name: project.name, file: documentPath ? basename(documentPath) : null, outputs: project.outputs, layers,
     sources, montages: project.montages, groups, globalMasks, maskScopes, liveOBJ, warnings, presentationIssues, show, displays, presenting: !!presentation,
+    timeline: project.timelineSettings, animated: project.timeline.length > 0 || project.timelineSettings.markers.some(marker => marker.action === 'cue'),
+    scenes: project.cues.map(({ id, name, duration }) => ({ id, name, duration })),
     dirty: !clean(), generation: documentGeneration, undo: undo.length > 0, redo: redo.length > 0 };
 }
 
@@ -112,6 +120,7 @@ function endPresentation() {
 }
 
 async function command(action, values) {
+  if (exportJob && action !== 'state') throw new Error('Cancel or finish the current export first.');
   switch (action) {
     case 'state': return current();
     case 'new': case 'demo':
@@ -137,6 +146,25 @@ async function command(action, values) {
     }
     case 'add': return edit(action, { shape: values.shape, outputID: values.outputID });
     case 'addOutput': return edit(action, {});
+    case 'openExport':
+      if (!openedShow && !presentation) window.webContents.send('desktop:open-export');
+      return current();
+    case 'exportMP4': {
+      if (openedShow || presentation) throw new Error('Return to the project editor before exporting.');
+      const selection = await dialog.showSaveDialog(window, { title: 'Export an MP4', defaultPath: 'Show.mp4',
+        filters: [{ name: 'MP4 video', extensions: ['mp4'] }] });
+      if (!selection.canceled) {
+        const path = selection.filePath.toLowerCase().endsWith('.mp4') ? selection.filePath : `${selection.filePath}.mp4`;
+        const job = startExport(path, values);
+        job.done.then(result => exportStatus({ phase: 'Export complete', file: basename(path), ...result, done: true }),
+          error => exportStatus({ phase: job.cancelled ? 'Export cancelled' : error.message, error: !job.cancelled, done: true }));
+      } else exportStatus({ phase: 'Export cancelled', done: true });
+      return current();
+    }
+    case 'captureScene': return edit(action, { name: values.name, cueDuration: values.cueDuration, cueCurve: values.cueCurve });
+    case 'saveSceneMarker': return edit(action, { cueID: values.cueID, markerID: values.markerID, time: values.time });
+    case 'removeSceneMarker': return edit(action, { markerID: values.markerID });
+    case 'setTimelineDuration': return edit(action, { timelineDuration: values.timelineDuration });
     case 'importOBJ': {
       const path = await pick({ title: 'Import a live OBJ model', properties: ['openFile'], filters: [{ name: 'Wavefront OBJ', extensions: ['obj'] }] });
       return path ? edit(action, { path, outputID: values.outputID }) : current();
@@ -197,6 +225,58 @@ function enqueue(action, values = {}) {
   return job;
 }
 
+function exportStatus(state) {
+  if (window && !window.isDestroyed()) window.webContents.send('desktop:export-status', state);
+}
+
+function startExport(destination, values, onProgress = exportStatus) {
+  if (exportJob) throw new Error('An export is already in progress.');
+  const snapshot = current(), project = document.project;
+  const settings = exportSettings(project, values);
+  const issue = snapshot.presentationIssues[settings.outputID];
+  if (issue) throw new Error(issue);
+  const controller = new AbortController();
+  let browser;
+  const destroy = () => { if (browser && !browser.isDestroyed()) browser.destroy(); };
+  function execute(script) { return browser.webContents.executeJavaScript(script); }
+  const worker = {
+    async configure(state, mode) {
+      browser = new BrowserWindow({ show: false, webPreferences: {
+        nodeIntegration: false, sandbox: true, contextIsolation: true, backgroundThrottling: false, webSecurity: true
+      } });
+      browser.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+      browser.webContents.on('will-navigate', event => event.preventDefault());
+      await browser.loadURL(exportPage);
+      await execute(`new Promise((resolve,reject) => {
+        const end = performance.now() + 12000;
+        const ready = () => typeof window.configureExport === 'function' ? resolve(true) :
+          performance.now() >= end ? reject(new Error('The export renderer did not initialize.')) : setTimeout(ready,25);
+        ready();
+      })`);
+      await execute(`window.configureExport(${JSON.stringify(state)},${JSON.stringify(mode)})`);
+    },
+    frame(value) { return execute(`window.exportFrame(${JSON.stringify(value)})`); },
+    destroy
+  };
+  const job = {
+    cancel() { this.cancelled = true; controller.abort(new Error('Export cancelled.')); },
+    done: exportMP4({ executable, project, state: snapshot, settings, destination, worker,
+      signal: controller.signal, progress: onProgress }).finally(() => { exportJob = null; })
+  };
+  exportJob = job;
+  return job;
+}
+
+async function sampleTimeline(time) {
+  if (!Number.isFinite(time) || time < 0 || time > 31_536_000) throw new Error('Invalid timeline position.');
+  if (timelineDocument !== document || timelineSession?.closed) {
+    timelineSession?.close();
+    timelineSession = new FrameSession(executable, document.project);
+    timelineDocument = document;
+  }
+  return timelineSession.frame(time);
+}
+
 async function createWindow() {
   protocol.handle('apcue', async request => {
     const url = new URL(request.url);
@@ -240,6 +320,8 @@ async function createWindow() {
     if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame || event.senderFrame.url !== page) {
       throw new Error('Untrusted window request.');
     }
+    if (action === 'sampleTimeline') return sampleTimeline(values?.time);
+    if (action === 'cancelExport') { exportJob?.cancel(); return current(); }
     return enqueue(action, values);
   });
   function item(label, action, accelerator) {
@@ -248,7 +330,7 @@ async function createWindow() {
   }
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'File', submenu: [item('New Project', 'new', 'CmdOrCtrl+N'), item('Open Project…', 'open', 'CmdOrCtrl+O'),
-      item('Save', 'save', 'CmdOrCtrl+S'), item('Save As…', 'saveAs', 'CmdOrCtrl+Shift+S'), { type: 'separator' },
+      item('Save', 'save', 'CmdOrCtrl+S'), item('Save As…', 'saveAs', 'CmdOrCtrl+Shift+S'), item('Export MP4…', 'openExport'), { type: 'separator' },
       item('Open Demonstration', 'demo'), item('Play Portable Show…', 'openShow'), { type: 'separator' }, { role: 'quit' }] },
     { label: 'Edit', submenu: [item('Undo', 'undo', 'CmdOrCtrl+Z'), item('Redo', 'redo', 'CmdOrCtrl+Shift+Z'), { type: 'separator' },
       { role: 'cut' }, { role: 'copy' }, { role: 'paste' }] }
@@ -258,11 +340,19 @@ async function createWindow() {
 }
 
 app.on('window-all-closed', () => app.quit());
+app.on('before-quit', () => timelineSession?.close());
+app.on('before-quit', event => {
+  if (!exportJob) return;
+  event.preventDefault();
+  exportJob.cancel();
+  exportJob.done.catch(() => {}).finally(() => app.quit());
+});
 app.whenReady().then(async () => {
   await createWindow();
   if (test) {
     const { verifyDesktop } = await import('../test/smoke.mjs');
-    await verifyDesktop({ window, call: request => coreCall(executable, request), openProject: path => replace('open', path), show,
+    await verifyDesktop({ window, call: request => coreCall(executable, request), openProject: path => replace('open', path), show, startExport,
+      memoryKB: () => app.getAppMetrics().reduce((sum, process) => sum + process.memory.workingSetSize, 0),
       send: state => window.webContents.send('desktop:state', state), current });
     app.exit(0);
   }

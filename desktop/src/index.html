@@ -35,7 +35,7 @@
           <canvas id="handles" aria-label="Perspective cage handles" width="960" height="540"></canvas>
         </div>
       </div>
-      <div class="transport"><button id="play" class="primary">Play</button><input id="time" type="range" min="0" max="10" step="0.001" value="0" aria-label="Media position"><output id="clock">0:00.000</output></div>
+      <div class="transport"><button id="play" class="primary">Play</button><input id="time" type="range" min="0" max="10" step="0.001" value="0" aria-label="Media position"><output id="clock">0:00.000</output><label id="timeline-preview-label" hidden><input id="timeline-preview" type="checkbox" checked> Scenes</label><button id="open-timeline">Timeline…</button></div>
     </section>
     <aside id="inspector" class="inspector" aria-label="Surface inspector">
       <h1>Surface</h1>
@@ -128,6 +128,38 @@
       </fieldset>
       <p id="obj-error" role="alert" hidden></p>
       <div class="line dialog-actions"><button id="obj-close" type="button">Close</button><button id="obj-remove" type="button">Remove</button><button id="obj-save" type="submit" class="primary">Apply model settings</button></div>
+    </form>
+  </dialog>
+  <dialog id="timeline-panel" aria-labelledby="timeline-heading">
+    <form id="timeline-form">
+      <h2 id="timeline-heading">Scene timeline</h2>
+      <label>Duration (s) <input id="timeline-duration" type="number" min="0.001" step="any"></label>
+      <button id="timeline-set-duration" type="button">Set duration</button>
+      <h3>Capture from editor</h3>
+      <label>Scene name <input id="scene-name" maxlength="120"></label>
+      <label>Transition (s) <input id="scene-fade" type="number" min="0" step="any" value="0"></label>
+      <label>Curve <select id="scene-curve"><option value="linear">Linear</option><option value="easeIn">Ease in</option><option value="easeOut">Ease out</option><option value="easeInOut">Ease in and out</option></select></label>
+      <button id="capture-scene" type="button">Capture scene</button>
+      <h3>Timed scene recalls</h3>
+      <label>Marker <select id="scene-marker"></select></label>
+      <label>Time (s) <input id="scene-time" type="number" min="0.001" step="any"></label>
+      <label>Scene <select id="scene-choice"></select></label>
+      <div class="line dialog-actions"><button id="timeline-close" type="button">Close</button><button id="remove-marker" type="button">Remove marker</button><button id="save-marker" type="submit" class="primary">Apply marker</button></div>
+      <p id="timeline-error" role="alert" hidden></p>
+    </form>
+  </dialog>
+  <dialog id="export-panel" aria-labelledby="export-heading">
+    <form id="export-form">
+      <h2 id="export-heading">Export MP4</h2>
+      <fieldset id="export-fields">
+        <label>Output <select id="export-output"></select></label>
+        <label>Start (s) <input id="export-start" type="number" min="0" step="any" value="0" required></label>
+        <label>Duration (s) <input id="export-duration" type="number" min="0.001" step="any" required></label>
+        <label>Frames/s <input id="export-fps" type="number" min="1" max="60" step="1" value="30" required></label>
+      </fieldset>
+      <progress id="export-progress" hidden></progress>
+      <p id="export-status" role="status" aria-live="polite"></p>
+      <div class="line dialog-actions"><button id="export-close" type="button">Close</button><button id="export-cancel" type="button" hidden>Cancel export</button><button id="export-save" type="submit" class="primary">Save MP4…</button></div>
     </form>
   </dialog>
   <footer id="status" role="status" aria-live="polite"></footer>

@@ -5,6 +5,7 @@ import { installOBJPanel } from './obj-panel.mjs';
 import { installMontagePanel } from './montage-panel.mjs';
 import { prepareMontages, sampleMontage } from './montage-sampler.mjs';
 import { MontageAudio } from './montage-audio.mjs';
+import { installTimelinePanel } from './timeline-panel.mjs';
 
 const $ = id => document.getElementById(id);
 const canvas = $('preview'), overlay = $('handles'), stroke = overlay.getContext('2d'), movie = $('movie');
@@ -17,6 +18,7 @@ let montagePlans = new Map(), montageFrames = new Map();
 let state, renderer, selected, output, display, input = false, drag, dirtyRender = true;
 let isPlaying = false, paused = 0, startTime = 0, showKey, lightTrack, vectorTrack;
 let startingPlayback = false, playGeneration = 0;
+let timelineFrame, framePending = false, sampleWanted;
 let showGeneration = 0, showFrame = -1, busy = false;
 let graphicsLost = false;
 const montageAudio = new MontageAudio(track, message => status(message, true));
@@ -33,7 +35,39 @@ function options(element, entries, current) {
 
 function selectedLayer() { return state?.layers.find(layer => layer.id === selected); }
 function geometry() { return drag?.points ?? (input ? selectedLayer()?.input : selectedLayer()?.output); }
-function time() { return isPlaying ? paused + (performance.now() - startTime) / 1000 : paused; }
+function usesTimeline() { return !!state?.animated && ($('timeline-preview').checked || state.presenting); }
+function time() {
+  const raw = isPlaying ? paused + (performance.now() - startTime) / 1000 : paused;
+  if (!usesTimeline()) return raw;
+  const timeline = state.timeline;
+  if (isPlaying && timeline.loopEnabled && raw >= timeline.loopEnd) {
+    return timeline.loopStart + (raw - timeline.loopEnd) % (timeline.loopEnd - timeline.loopStart);
+  }
+  return timeline.stopAtEnd ? Math.min(raw, timeline.duration) : raw;
+}
+
+function renderLayers() { return usesTimeline() && timelineFrame?.owner === state ? timelineFrame.layers : state.layers; }
+
+function sampleFrame(position) {
+  if (!usesTimeline() || (input && !state.presenting)) return;
+  const time = isPlaying ? Math.floor(position * 30) / 30 : position;
+  if (framePending || (sampleWanted?.state === state && sampleWanted.time === time)) return;
+  const owner = state;
+  sampleWanted = { state, time };
+  framePending = true;
+  aperture.request('sampleTimeline', { time }).then(layers => {
+    if (state !== owner || graphicsLost) return;
+    const issue = layers.find(layer => layer.enabled && layer.unsupported && (!layer.outputID || layer.outputID === output));
+    if (state.presenting && issue) {
+      request('leavePresentation');
+      throw new Error(`${issue.name} uses ${issue.unsupported}.`);
+    }
+    timelineFrame = { owner, layers };
+    dirtyRender = true;
+  }).catch(error => {
+    if (state === owner) status(error.message, true);
+  }).finally(() => { framePending = false; });
+}
 
 async function request(action, values = {}) {
   if (busy) return false;
@@ -76,6 +110,9 @@ function apply(next) {
     paused = 0;
   }
   state = next;
+  timelineFrame = null;
+  sampleWanted = null;
+  $('timeline-preview-label').hidden = !state.animated;
   montagePlans = prepareMontages(state.montages, state.sources);
   if (!state.layers.some(layer => layer.id === selected)) selected = state.layers.at(-1)?.id;
   if (!state.outputs.some(item => item.id === output)) output = state.outputs[0]?.id;
@@ -330,7 +367,7 @@ function updateMontages(now, needed, mute) {
 function advanceMontageAudio() {
   if (!isPlaying || !state || state.show || graphicsLost) return;
   if (input && !state.presenting) { montageAudio.update([], false); return; }
-  const ids = new Set(state.layers.filter(layer => layer.enabled && !layer.unsupported && (!layer.outputID || layer.outputID === output))
+  const ids = new Set(renderLayers().filter(layer => layer.enabled && !layer.unsupported && (!layer.outputID || layer.outputID === output))
     .map(layer => layer.assetID));
   const model = state.liveOBJ?.scene;
   if (model?.mediaID && (!model.outputID || model.outputID === output)) ids.add(model.mediaID);
@@ -364,18 +401,22 @@ function editableView(layers) {
 
 function draw() {
   if (state && !state.show && !graphicsLost) {
-    const layers = editableView(state.layers.filter(layer => !layer.outputID || layer.outputID === output));
+    const position = time();
+    sampleFrame(position);
+    if (isPlaying && usesTimeline() && !state.timeline.loopEnabled && state.timeline.stopAtEnd && position >= state.timeline.duration) togglePlay(false);
+    const layers = editableView(renderLayers().filter(layer => !layer.outputID || layer.outputID === output));
     const needed = new Set(layers.filter(layer => layer.enabled && !layer.unsupported).map(layer => layer.assetID).filter(Boolean));
     const model = state.liveOBJ?.scene;
     if (model?.mediaID && (!input || state.presenting) && (!model.outputID || model.outputID === output)) needed.add(model.mediaID);
-    const position = time(), longest = Math.max(updateMedia(position, needed), updateMontages(position, needed, input && !state.presenting));
-    const transportDuration = Math.max(10, longest);
+    const longest = Math.max(updateMedia(position, needed), updateMontages(position, needed, input && !state.presenting));
+    const transportDuration = usesTimeline() ? state.timeline.duration : Math.max(10, longest);
     if (Number($('time').max) !== transportDuration) $('time').max = transportDuration;
     $('time').value = Math.min(position, transportDuration);
     const seconds = position % 60;
     $('clock').textContent = `${Math.floor(position / 60)}:${seconds.toFixed(3).padStart(6, '0')}`;
     if (dirtyRender) {
       try {
+        renderer.prepareLayers(input && !state.presenting ? state.layers : renderLayers());
         renderer.draw(layers, id => montageFrames.get(id) ?? (sources.get(id)?.uploaded ? { first: sources.get(id).texture } : null),
           state.groups, input && !state.presenting, output);
       } catch (error) { status(error.message, true); }
@@ -481,6 +522,37 @@ try {
   installMaskPanel({ state: () => state, selected: () => selected, request });
   installOBJPanel({ state: () => state, output: () => output, request });
   installMontagePanel({ state: () => state, selected: () => selected, request });
+  installTimelinePanel({ state: () => state, time, request });
+  $('timeline-preview').addEventListener('change', () => { sampleWanted = null; timelineFrame = null; dirtyRender = true; });
+  const exportPanel = $('export-panel');
+  function exportProgress(info) {
+    const running = !info.done;
+    $('export-status').textContent = info.file ? `${info.phase} · ${info.file}` : info.phase;
+    $('export-fields').disabled = $('export-save').disabled = $('export-close').disabled = running;
+    $('export-cancel').hidden = !running;
+    $('export-progress').hidden = !running;
+    $('export-progress').max = info.count || 1;
+    $('export-progress').value = info.completed ?? 0;
+  }
+  aperture.onOpenExport(() => {
+    options($('export-output'), state.outputs.map(item => [item.id, item.name]), output);
+    $('export-duration').value = state.timeline.duration;
+    exportProgress({ phase: '', done: true });
+    if (!exportPanel.open) exportPanel.showModal();
+  });
+  aperture.onExportStatus(exportProgress);
+  exportPanel.addEventListener('cancel', event => { if (!$('export-cancel').hidden) { event.preventDefault(); aperture.request('cancelExport'); } });
+  $('export-close').addEventListener('click', () => exportPanel.close());
+  $('export-cancel').addEventListener('click', () => aperture.request('cancelExport'));
+  $('export-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    togglePlay(false);
+    exportProgress({ phase: 'Choose the destination', count: 1 });
+    try {
+      await aperture.request('exportMP4', { outputID: $('export-output').value, start: $('export-start').valueAsNumber,
+        duration: $('export-duration').valueAsNumber, fps: $('export-fps').valueAsNumber });
+    } catch (error) { exportProgress({ phase: error.message, done: true }); }
+  });
   options($('generator'), [['checker', 'Checker'], ['gradient', 'Gradient'], ['solid', 'Solid'], ['grid', 'Grid']], 'checker');
   for (const [button, action] of Object.entries({ open: 'open', save: 'save', 'open-show': 'openShow', 'close-show': 'closeShow',
     undo: 'undo', redo: 'redo', 'add-output': 'addOutput' })) $(button).addEventListener('click', () => request(action));

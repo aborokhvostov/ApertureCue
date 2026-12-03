@@ -6,6 +6,7 @@ import { deflateSync } from 'node:zlib';
 import { setTimeout as delay } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
 import { prepareMontages, sampleMontage } from '../src/montage-sampler.mjs';
+import { verifyMontageExport, verifyShowExport } from './show-export.mjs';
 
 function png(reverse = false) {
   const crc = input => {
@@ -31,7 +32,7 @@ function png(reverse = false) {
   return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]), chunk('IHDR', header), chunk('IDAT', deflateSync(pixels)), chunk('IEND')]);
 }
 
-export async function verifyDesktop({ window, call, openProject, show, send, current }) {
+export async function verifyDesktop({ window, call, openProject, show, send, current, startExport, memoryKB }) {
   const dir = await mkdtemp(join(tmpdir(), 'aperturecue-desktop-'));
   const js = (code, gesture = false) => window.webContents.executeJavaScript(code, gesture);
   async function until(predicate, context, limit = 6000) {
@@ -318,6 +319,8 @@ export async function verifyDesktop({ window, call, openProject, show, send, cur
       const movieTake = { ...second, assetID: withMovie.assets.at(-1).id, sourceIn: 0.5, sourceOut: 1 };
       const movieMontage = { ...montage, clips: [first, movieTake, ...montage.clips.slice(2)] };
       const mixed = await call({ action: 'saveMontage', project: withMovie, montage: movieMontage });
+      const exportOutput = mixed.project.outputs[0];
+      Object.assign(exportOutput, { width: 160, height: 96 });
       const mixedFile = join(dir, 'Original picture and movie.aperturecue.json');
       await call({ action: 'save', project: mixed.project, path: mixedFile });
       send(await openProject(mixedFile));
@@ -327,8 +330,13 @@ export async function verifyDesktop({ window, call, openProject, show, send, cur
         const [r, g, b] = await rgb(0.5, 0.25);
         return r > 120 && r < 135 && b > 120 && b < 135 && g < 10;
       }, 'The trimmed H.264 clip did not dissolve with the still frame', 15_000);
+      if (process.env.APERTURECUE_TEST_EXPORT) {
+        await verifyMontageExport({ destination: join(dir, 'Exported montage.mp4'), outputID: exportOutput.id, startExport });
+      }
     }
     console.log(`PASS ${process.platform}: montage schedule matches MappingCore, clip dissolve, skip/black gaps, separate audio and editor settings`);
+
+    await verifyShowExport({ directory: dir, call, openProject, send, js, until, rgb, startExport });
 
     if (fixture) {
       const clip = join(dir, 'Original show.mp4');
@@ -383,19 +391,41 @@ export async function verifyDesktop({ window, call, openProject, show, send, cur
       assert.ok(Number.isInteger(soak) && soak >= 0 && soak <= 8 * 3600, 'Invalid portable playback soak duration');
       if (soak > 0) {
         await video('(() => { video.loop = true; video.muted = true; return video.play().then(() => true); })()');
+        await video(`(() => {
+          window.clockSamples = { count: 0, peak: 0 };
+          const tick = (_now, metadata) => {
+            const distance = Math.abs(metadata.mediaTime - video.currentTime);
+            if (distance < video.duration / 2) {
+              window.clockSamples.peak = Math.max(window.clockSamples.peak, distance);
+              window.clockSamples.count++;
+            }
+            video.requestVideoFrameCallback(tick);
+          };
+          video.requestVideoFrameCallback(tick);
+        })()`);
         const counters = () => video(`(() => { const quality = video.getVideoPlaybackQuality();
           return { frames: quality.totalVideoFrames, dropped: quality.droppedVideoFrames, error: video.error?.message }; })()`);
         const initial = await counters();
         let previous = initial;
+        const memory = [];
         for (let elapsed = 0; elapsed < soak; elapsed += 5) {
           await delay(Math.min(5, soak - elapsed) * 1000);
           const latest = await counters();
           assert.ok(!latest.error && latest.frames > previous.frames && latest.frames > latest.dropped,
             `Portable playback stalled during soak at ${elapsed}s: ${JSON.stringify(latest)}`);
           previous = latest;
+          memory.push(memoryKB());
         }
         await video('video.pause()');
-        console.log(`PASS ${process.platform}: ${soak}s repeated playback, ${previous.frames - initial.frames} frames, ${previous.dropped - initial.dropped} dropped`);
+        const clocks = await js('window.clockSamples');
+        const warm = memory.at(Math.min(3, memory.length - 1));
+        const driftMiB = (memory.at(-1) - warm) / 1024;
+        const dropped = previous.dropped - initial.dropped;
+        assert.ok(clocks.count > 0 && clocks.peak < 0.35, 'Video frame callbacks diverged from the media clock');
+        assert.ok(driftMiB < 192 && dropped / (previous.frames - initial.frames) < 0.05, 'Sustained playback exceeded the resource budget');
+        console.log(`PASS ${process.platform}: ${soak}s repeated playback, ${previous.frames - initial.frames} frames, ${dropped} dropped, ` +
+          `RSS change ${driftMiB.toFixed(1)} MiB after warmup, peak RSS ${(Math.max(...memory)/1024).toFixed(1)} MiB, ` +
+          `video/media clock peak ${(clocks.peak * 1000).toFixed(0)}ms (${clocks.count} frames)`);
       }
     } else console.log('SKIP portable movie fixture (APERTURECUE_TEST_SHOW is unset)');
   } finally {

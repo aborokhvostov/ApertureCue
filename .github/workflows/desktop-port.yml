@@ -44,7 +44,8 @@ jobs:
     env:
       FIXTURE_SHA: 04f197dc7ed4ed3f2f04fba72bb6584d91dc077105bfd8e88373e0eecbb55d57
       FIXTURE_URL: https://github.com/aborokhvostov/ApertureCue/releases/download/v0.1.0-alpha.27/ApertureCue-example.acshow.zip
-      APERTURECUE_TEST_SOAK_SECONDS: 60
+      APERTURECUE_TEST_SOAK_SECONDS: 300
+      APERTURECUE_TEST_EXPORT: '1'
     steps:
       - name: Check out source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -60,10 +61,14 @@ jobs:
           swift-version: '6.4.2'
           windows-minimal: true
           windows-toolchain-variant: noasserts
-      - name: Verify core and build desktop bridge
-        run: |
-          swift test --jobs 4
-          swift build -c release --product ApertureCueBridge --jobs 4
+      - name: Verify the shared core
+        run: swift test --jobs 4
+      - name: Build the Linux bridge with static Swift runtime
+        if: runner.os == 'Linux'
+        run: swift build -c release --static-swift-stdlib --product ApertureCueBridge --jobs 4
+      - name: Build the Windows bridge
+        if: runner.os == 'Windows'
+        run: swift build -c release --product ApertureCueBridge --jobs 4
       - name: Install locked Electron and test byte-range streaming
         working-directory: desktop
         run: |
@@ -72,14 +77,14 @@ jobs:
           node node_modules/electron/install.js
       - name: Package and exercise Linux desktop
         if: runner.os == 'Linux'
-        timeout-minutes: 7
+        timeout-minutes: 16
         shell: bash
         run: |
           set -euxo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y xvfb xauth openbox libgtk-3-0t64 libasound2t64
+          sudo apt-get install -y xvfb xauth openbox libgtk-3-0t64 libasound2t64 ffmpeg
           pkg="$RUNNER_TEMP/ApertureCue-linux-x64"
-          bin="$(swift build -c release --show-bin-path)"
+          bin="$(swift build -c release --static-swift-stdlib --show-bin-path)"
           node desktop/scripts/package.mjs "$bin/ApertureCueBridge" "$pkg"
           sudo chown root:root "$pkg/chrome-sandbox"
           sudo chmod 4755 "$pkg/chrome-sandbox"
@@ -87,12 +92,29 @@ jobs:
           echo "$FIXTURE_SHA  $RUNNER_TEMP/example.zip" | sha256sum -c --strict
           unzip -q "$RUNNER_TEMP/example.zip" -d "$RUNNER_TEMP/show"
           export APERTURECUE_TEST_SHOW="$RUNNER_TEMP/show/Verified.acshow"
+          export APERTURECUE_TEST_PROFILE="$RUNNER_TEMP/linux-app-profile"
+          mkdir "$APERTURECUE_TEST_PROFILE"
+          install_pkg="$RUNNER_TEMP/ApertureCue-linux-x64.deb"
+          bash desktop/scripts/linux-installer.sh "$pkg" "$install_pkg"
+          docker run --rm -v "$install_pkg:/tmp/aperturecue.deb:ro" ubuntu:24.04 bash -euc '
+            apt-get update -qq
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends /tmp/aperturecue.deb > /dev/null
+            test "$(stat -c "%u:%a" /opt/aperturecue/chrome-sandbox)" = 0:4755
+            test -x /usr/bin/aperturecue
+            printf "%s" "{\"action\":\"demo\"}" | /opt/aperturecue/resources/bridge/ApertureCueBridge > /tmp/demo.json
+            test -s /tmp/demo.json
+            dpkg -r aperturecue
+            test ! -e /usr/bin/aperturecue
+          '
+          sudo apt-get install -y "$install_pkg"
           dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' bash -c 'openbox >/dev/null 2>&1 & exec "$@"' -- \
-            "$pkg/ApertureCue" --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --desktop-self-test
+            /usr/bin/aperturecue --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --desktop-self-test
+          sudo dpkg -r aperturecue
+          test ! -e /usr/bin/aperturecue
           tar -C "$RUNNER_TEMP" -czf "$RUNNER_TEMP/ApertureCue-linux-x64.tar.gz" ApertureCue-linux-x64
       - name: Package and exercise Windows desktop
         if: runner.os == 'Windows'
-        timeout-minutes: 7
+        timeout-minutes: 16
         shell: pwsh
         run: |
           $location = Join-Path $env:RUNNER_TEMP 'ApertureCue-windows-x64'
@@ -104,13 +126,38 @@ jobs:
           if ((Get-FileHash -Path $fixture -Algorithm SHA256).Hash.ToLowerInvariant() -ne $env:FIXTURE_SHA) { throw 'Show fixture digest mismatch' }
           Expand-Archive -Path $fixture -DestinationPath (Join-Path $env:RUNNER_TEMP 'show')
           $env:APERTURECUE_TEST_SHOW = Join-Path $env:RUNNER_TEMP 'show/Verified.acshow'
-          $process = Start-Process -FilePath (Join-Path $location 'ApertureCue.exe') -ArgumentList '--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--desktop-self-test' -Wait -PassThru -NoNewWindow
+          $ffmpegZip = Join-Path $env:RUNNER_TEMP 'ffmpeg.zip'
+          Invoke-WebRequest 'https://github.com/GyanD/codexffmpeg/releases/download/7.1.1/ffmpeg-7.1.1-full_build.zip' -OutFile $ffmpegZip
+          if ((Get-FileHash $ffmpegZip -Algorithm SHA256).Hash -ne 'D760E1B3574402ED18B4865851F87D87E73965A982E6453212DF8621FED1C508') { throw 'FFmpeg test-tool digest mismatch' }
+          $codec = Join-Path $env:RUNNER_TEMP 'codec'
+          Expand-Archive -Path $ffmpegZip -DestinationPath $codec
+          $env:APERTURECUE_FFMPEG = (Get-ChildItem -Path $codec -Filter 'ffmpeg.exe' -File -Recurse | Select-Object -First 1).FullName
+          $innoSetup = Join-Path $env:RUNNER_TEMP 'innosetup.exe'
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_5_3/innosetup-6.5.3.exe' -OutFile $innoSetup
+          if ((Get-FileHash $innoSetup -Algorithm SHA256).Hash -ne '9345ee029faa0b7aed0818c3d5b227699ef9a496cce79e20c19eb9d6ef2e2c2d') { throw 'Inno Setup digest mismatch' }
+          $inno = Join-Path $env:RUNNER_TEMP 'Inno'
+          $compilerSetup = Start-Process -FilePath $innoSetup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=$inno" -Wait -PassThru
+          if ($compilerSetup.ExitCode -ne 0) { exit $compilerSetup.ExitCode }
+          & (Join-Path $inno 'ISCC.exe') "/DPackageDir=$location" "/O$env:RUNNER_TEMP" desktop/scripts/windows-installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $installed = Join-Path $env:RUNNER_TEMP 'clean-install'
+          if (Test-Path $installed) { throw 'The install target already exists' }
+          $setup = Join-Path $env:RUNNER_TEMP 'ApertureCue-windows-x64-setup.exe'
+          $setupProcess = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=$installed" -Wait -PassThru
+          if ($setupProcess.ExitCode -ne 0) { exit $setupProcess.ExitCode }
+          $env:APERTURECUE_TEST_PROFILE = Join-Path $env:RUNNER_TEMP 'windows-app-profile'
+          New-Item -ItemType Directory -Path $env:APERTURECUE_TEST_PROFILE | Out-Null
+          $process = Start-Process -FilePath (Join-Path $installed 'ApertureCue.exe') -ArgumentList '--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--desktop-self-test' -Wait -PassThru -NoNewWindow
           if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+          $uninstall = Start-Process -FilePath (Join-Path $installed 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0 -or (Test-Path (Join-Path $installed 'ApertureCue.exe'))) { throw 'The installation did not uninstall cleanly' }
           Compress-Archive -Path $location -DestinationPath (Join-Path $env:RUNNER_TEMP 'ApertureCue-windows-x64.zip')
       - name: Archive verified desktop build
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ApertureCue-${{ matrix.platform }}-${{ github.sha }}
-          path: ${{ runner.temp }}/ApertureCue-${{ matrix.platform }}.*
+          path: |
+            ${{ runner.temp }}/ApertureCue-${{ matrix.platform }}.*
+            ${{ runner.temp }}/ApertureCue-${{ matrix.platform }}-setup.exe
           if-no-files-found: error
           retention-days: 14

@@ -29,12 +29,6 @@ struct OfflineVideoRange {
         return (Int64(frame) * Self.audioRate + timescale / 2) / timescale
     }
     func audioTime(_ index: Int64) -> Double { min(MediaPlayback.maximumTime, start + Double(index) / Double(Self.audioRate)) }
-    func audioSample(atOrAfter time: Double) -> Int64 {
-        let estimate = Int64(max(0, (time - start) * Double(Self.audioRate)).rounded(.up))
-        if estimate > 0, audioTime(estimate - 1) >= time { return estimate - 1 }
-        if audioTime(estimate) < time { return estimate + 1 }
-        return estimate
-    }
 }
 
 @MainActor enum OfflineVideoExporter {

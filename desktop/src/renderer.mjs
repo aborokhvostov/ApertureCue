@@ -213,13 +213,27 @@ export class ProjectRenderer {
       this.obj ??= new OBJPass(gl);
       this.obj.prepare(model);
     }
-    for (const texture of this.strokes.values()) gl.deleteTexture(texture);
-    this.strokes.clear();
     for (const mask of this.masks.values()) gl.deleteTexture(mask.texture);
     this.masks.clear();
-    for (const layer of layers) this.prepareMasks(layer.id, layer.masks);
     for (const [id, group] of Object.entries(groups)) this.prepareMasks(`group:${id}`, group.masks);
     this.prepareMasks('global', globalMasks);
+    this.layerSignature = null;
+    this.prepareLayers(layers);
+  }
+
+  prepareLayers(layers) {
+    const gl = this.gl;
+    const signature = JSON.stringify(layers.map(({ id, stroke, masks }) => [id, stroke, masks]));
+    if (signature === this.layerSignature) return;
+    this.layerSignature = signature;
+    for (const texture of this.strokes.values()) gl.deleteTexture(texture);
+    this.strokes.clear();
+    for (const key of this.masks.keys()) {
+      if (key === 'global' || key.startsWith('group:')) continue;
+      gl.deleteTexture(this.masks.get(key).texture);
+      this.masks.delete(key);
+    }
+    for (const layer of layers) this.prepareMasks(layer.id, layer.masks);
     gl.activeTexture(gl.TEXTURE1);
     for (const layer of layers) {
       if (!layer.stroke.length) continue;

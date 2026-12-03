@@ -26,6 +26,11 @@ private struct Request: Decodable {
     var montage: MediaMontage?
     var montageID: UUID?
     var time: Double?
+    var cueID: UUID?
+    var cueDuration: Double?
+    var cueCurve: CueCurve?
+    var markerID: UUID?
+    var timelineDuration: Double?
 }
 
 private struct DesktopDocument: Encodable {
@@ -97,8 +102,42 @@ private struct DesktopDocument: Encodable {
         })
         globalMasks = try RenderMask.scoped(project.globalMasks)
         liveOBJ = try project.liveOBJScene.map(DesktopOBJ.init)
-        let resolved = try GroupEngine.resolveForComposition(surfaces: project.surfaces, groups: project.groups)
-        layers = try resolved.map { surface in
+        layers = try Self.renderLayers(project.surfaces, in: project, indexedGroups: indexedGroups, assets: assets, montages: montages)
+        var warnings: [String] = []
+        if project.groups.contains(where: { $0.effects != .init() }) {
+            warnings.append("Group color effects require the macOS compositor.")
+        }
+        if project.outputs.contains(where: { $0.edgeBlend != .init() }) { warnings.append("This project uses edge blending.") }
+        if project.timelineSettings.markers.contains(where: { $0.action != .cue }) {
+            warnings.append("Pause and jump markers require the native show transport.")
+        }
+        self.warnings = warnings
+        var issues: [String: String] = [:]
+        for output in project.outputs {
+            let reason: String?
+            if layers.contains(where: { layer in
+                layer.enabled && (layer.outputID == nil || layer.outputID == output.id) &&
+                layer.ancestry.contains { id in indexedGroups[id].map { $0.effects != .init() } ?? false }
+            }) {
+                reason = "This output uses group color effects."
+            } else if output.edgeBlend != .init() {
+                reason = "This output uses edge blending."
+            } else if project.timelineSettings.markers.contains(where: { $0.action != .cue }) {
+                reason = "This project uses pause or jump markers."
+            } else if let layer = layers.first(where: { $0.enabled && $0.unsupported != nil && ($0.outputID == nil || $0.outputID == output.id) }) {
+                reason = "The layer \(layer.name) uses \(layer.unsupported ?? "an unsupported feature")."
+            } else {
+                reason = nil
+            }
+            if let reason { issues[output.id.uuidString] = reason + " Play an exported .acshow to present the full scene." }
+        }
+        presentationIssues = issues
+    }
+
+    static func renderLayers(_ surfaces: [Surface], in project: Project, indexedGroups: [UUID: SurfaceGroup],
+                             assets: [UUID: MediaAsset], montages: [UUID: MediaMontage]) throws -> [Layer] {
+        let resolved = try GroupEngine.resolveForComposition(surfaces: surfaces, groups: project.groups)
+        return try resolved.map { surface in
             let unsupported = Self.unsupported(surface, assets: assets, montages: montages)
             let shape = surface.shape
             let stroke = shape.isStroke ? try StrokeGeometry.samples(surface: surface) : []
@@ -123,35 +162,6 @@ private struct DesktopDocument: Encodable {
                 editable: !project.geometryLockedSurfaceIDs.contains(surface.id), ancestry: ancestry.reversed(),
                 masks: masks, unsupported: unsupported)
         }
-        var warnings: [String] = []
-        if project.groups.contains(where: { $0.effects != .init() }) {
-            warnings.append("Group color effects require the macOS compositor.")
-        }
-        if project.outputs.contains(where: { $0.edgeBlend != .init() }) { warnings.append("This project uses edge blending.") }
-        if !project.timeline.isEmpty || !project.timelineSettings.markers.isEmpty {
-            warnings.append("Parameter automation and timed scene recalls are preserved for the full editor. Play a baked show for those effects.")
-        }
-        self.warnings = warnings
-        var issues: [String: String] = [:]
-        for output in project.outputs {
-            let reason: String?
-            if layers.contains(where: { layer in
-                layer.enabled && (layer.outputID == nil || layer.outputID == output.id) &&
-                layer.ancestry.contains { id in indexedGroups[id].map { $0.effects != .init() } ?? false }
-            }) {
-                reason = "This output uses group color effects."
-            } else if output.edgeBlend != .init() {
-                reason = "This output uses edge blending."
-            } else if !project.timeline.isEmpty || !project.timelineSettings.markers.isEmpty {
-                reason = "This project uses timed automation."
-            } else if let layer = layers.first(where: { $0.enabled && $0.unsupported != nil && ($0.outputID == nil || $0.outputID == output.id) }) {
-                reason = "The layer \(layer.name) uses \(layer.unsupported ?? "an unsupported feature")."
-            } else {
-                reason = nil
-            }
-            if let reason { issues[output.id.uuidString] = reason + " Play an exported .acshow to present the full scene." }
-        }
-        presentationIssues = issues
     }
 
     private static func unsupported(_ layer: Surface, assets: [UUID: MediaAsset], montages: [UUID: MediaMontage]) -> String? {
@@ -305,6 +315,36 @@ private func desktop(_ request: Request) throws -> DesktopDocument {
         project.outputs.append(OutputConfig(name: "Output \(project.outputs.count + 1)"))
         return try DesktopDocument(project)
     }
+    if request.action == "captureScene" {
+        guard let name = request.name, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let duration = request.cueDuration else { throw ProjectError.invalid("enter the scene name and transition duration") }
+        let cue = Cue(name: name, surfaces: project.surfaces, duration: duration, curve: request.cueCurve ?? .linear)
+        project.cues.append(cue)
+        return try DesktopDocument(project)
+    }
+    if request.action == "saveSceneMarker" {
+        guard let time = request.time, let cueID = request.cueID,
+              let scene = project.cues.first(where: { $0.id == cueID }) else { throw ProjectError.invalid("select a scene and marker time") }
+        if let index = project.timelineSettings.markers.firstIndex(where: { $0.id == request.markerID }) {
+            guard project.timelineSettings.markers[index].action == .cue else { throw ProjectError.invalid("select a scene marker") }
+            project.timelineSettings.markers[index].time = time
+            project.timelineSettings.markers[index].cueID = cueID
+        } else { project.timelineSettings.markers.append(TimelineMarker(name: scene.name, time: time, action: .cue, cueID: cueID)) }
+        return try DesktopDocument(project)
+    }
+    if request.action == "removeSceneMarker" {
+        guard let index = project.timelineSettings.markers.firstIndex(where: { $0.id == request.markerID && $0.action == .cue }) else {
+            throw ProjectError.invalid("select a scene marker")
+        }
+        project.timelineSettings.markers.remove(at: index)
+        return try DesktopDocument(project)
+    }
+    if request.action == "setTimelineDuration" {
+        guard let duration = request.timelineDuration else { throw ProjectError.invalid("enter the timeline duration") }
+        if !project.timelineSettings.loopEnabled { project.timelineSettings.loopEnd = duration }
+        project.timelineSettings.duration = duration
+        return try DesktopDocument(project)
+    }
     if request.action == "importOBJ" {
         let url = try path(request)
         guard url.pathExtension.lowercased() == "obj", try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
@@ -415,7 +455,64 @@ private func desktop(_ request: Request) throws -> DesktopDocument {
     return try DesktopDocument(project)
 }
 
+private struct FrameRequest: Decodable {
+    struct Audio: Decodable {
+        let start: Double
+        let sampleRate: Int
+        let sampleCount: Int64
+        let outputID: UUID
+        let objMediaID: UUID?
+    }
+    let time: Double?
+    let audio: Audio?
+}
+private struct FrameHeader: Decodable { let project: Project; let end: Double }
+private struct FrameReply: Encodable {
+    var layers: [DesktopDocument.Layer]?
+    var audioSpans: [ShowSequence.AudioSpan]?
+    var error: String?
+}
+
+private func frameSession() throws {
+    let decoder = JSONDecoder(), encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys]
+    guard let header = readLine(), header.utf8.count <= 32 * 1024 * 1024 else { throw ProjectError.tooLarge }
+    let request = try decoder.decode(FrameHeader.self, from: Data(header.utf8))
+    let project = request.project
+    try ProjectStore.validate(project)
+    let sequence = try ShowSequence(project: project, end: request.end)
+    let groups = Dictionary(uniqueKeysWithValues: project.groups.map { ($0.id, $0) })
+    let assets = Dictionary(uniqueKeysWithValues: project.assets.map { ($0.id, $0) })
+    let montages = Dictionary(uniqueKeysWithValues: project.montages.map { ($0.id, $0) })
+    while let line = readLine() {
+        let reply: FrameReply
+        do {
+            guard line.utf8.count <= 1024 else { throw ProjectError.tooLarge }
+            let query = try decoder.decode(FrameRequest.self, from: Data(line.utf8))
+            if let audio = query.audio {
+                let spans = try sequence.audioSpans(start: audio.start, sampleRate: audio.sampleRate,
+                                                    sampleCount: audio.sampleCount, outputID: audio.outputID,
+                                                    objMediaID: audio.objMediaID)
+                reply = FrameReply(audioSpans: spans)
+            } else if let time = query.time {
+                let sampled = try sequence.surfaces(at: time)
+                try CompositionPlan.validateStack(surfaces: sampled, groups: project.groups)
+                let layers = try DesktopDocument.renderLayers(sampled, in: project, indexedGroups: groups, assets: assets, montages: montages)
+                reply = FrameReply(layers: layers)
+            } else { throw ProjectError.invalid("missing timeline request") }
+        } catch { reply = FrameReply(error: error.localizedDescription) }
+        var data = try encoder.encode(reply)
+        guard data.count <= 64 * 1024 * 1024 else { throw ProjectError.tooLarge }
+        data.append(10)
+        try FileHandle.standardOutput.write(contentsOf: data)
+    }
+}
+
 do {
+    if CommandLine.arguments.dropFirst().first == "--frames" {
+        try frameSession()
+        exit(0)
+    }
     let frame = try boundedRead(.standardInput, limit: 32 * 1024 * 1024)
     let request = try JSONDecoder().decode(Request.self, from: frame)
     let encoder = JSONEncoder()
