@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: aperturecue-stage10-preview-2
+  group: aperturecue-stage10-preview-3
 
 jobs:
   publish:
@@ -19,16 +19,16 @@ jobs:
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ github.token }}
-      PREVIEW_SOURCE: ed62fa2f3c3e30c9301c33729b48eee9ac11c73d
-      PREVIEW_RUN: '47060364464'
-      PREVIEW_TAG: v0.1.0-stage10-preview.2
+      PREVIEW_SOURCE: d16fb3974cba6b1ab88c80309395cfd1f7186dec
+      PREVIEW_RUN: '47108823240'
+      PREVIEW_TAG: v0.1.0-stage10-preview.3
     steps:
       - name: Check out preview promotion code and source history
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify provenance, download and audit both CI archives
+      - name: Verify provenance, download and audit the CI builds
         shell: bash
         run: |
           set -euo pipefail
@@ -41,8 +41,8 @@ jobs:
           gh run download "$PREVIEW_RUN" --dir "$RUNNER_TEMP/preview/artifacts" \
             --name "ApertureCue-linux-x64-$PREVIEW_SOURCE" --name "ApertureCue-windows-x64-$PREVIEW_SOURCE"
           mv "$RUNNER_TEMP"/preview/artifacts/*/ApertureCue-* "$RUNNER_TEMP/preview/"
-          python3 .github/scripts/verify-desktop-package.py "$RUNNER_TEMP/preview" "$PREVIEW_SOURCE" | tee "$RUNNER_TEMP/preview/SHA256SUMS.txt"
-      - name: Attach verified archives to the prepared preview draft
+          python3 .github/scripts/verify-desktop-package.py "$RUNNER_TEMP/preview" "$PREVIEW_SOURCE" --installers | tee "$RUNNER_TEMP/preview/SHA256SUMS.txt"
+      - name: Attach verified packages to the prepared preview draft
         shell: bash
         run: |
           set -euo pipefail
@@ -50,8 +50,9 @@ jobs:
           release_id=$(gh api "repos/$GITHUB_REPOSITORY/releases" | jq -r --arg tag "$PREVIEW_TAG" --arg sha "$PREVIEW_SOURCE" \
             '.[] | select(.tag_name == $tag and .draft and .prerelease and .target_commitish == $sha) | .id')
           test -n "$release_id"
-          gh release upload "$PREVIEW_TAG" --repo "$GITHUB_REPOSITORY" ApertureCue-windows-x64.zip ApertureCue-linux-x64.tar.gz SHA256SUMS.txt
+          assets=(ApertureCue-windows-x64.zip ApertureCue-windows-x64-setup.exe ApertureCue-linux-x64.tar.gz ApertureCue-linux-x64.deb SHA256SUMS.txt)
+          gh release upload "$PREVIEW_TAG" --repo "$GITHUB_REPOSITORY" "${assets[@]}"
           gh api "repos/$GITHUB_REPOSITORY/releases/$release_id/assets" --jq '.[] | [.digest, .name] | @tsv' > uploaded.tsv
-          sha256sum ApertureCue-windows-x64.zip ApertureCue-linux-x64.tar.gz SHA256SUMS.txt | sort > local.sha256
+          sha256sum "${assets[@]}" | sort > local.sha256
           sed 's/^sha256://; s/\t/  /' uploaded.tsv | sort > uploaded.sha256
           diff -u local.sha256 uploaded.sha256

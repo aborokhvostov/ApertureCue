@@ -56,7 +56,7 @@ calibrated OBJ projection as editable surfaces. [Workflow and example](docs/came
 
 **File → Generate Material…** can use an optional local provider. The base app works independently of the provider. [Provider contract](docs/material-provider.md)
 
-The Windows/Linux port shares the project engine with macOS. Its separate Electron/WebGL 2 desktop supports the initial projection editor and `.acshow` player. [Windows and Linux build and feature scope](docs/desktop-port.md)
+The Windows/Linux port shares the project engine with macOS. Its Electron/WebGL 2 desktop supports projection editing, scheduled scenes, MP4 export through external FFmpeg and `.acshow` playback. [Windows and Linux installation and feature scope](docs/desktop-port.md)
 
 [Download the Apple Silicon development build (alpha 25)](https://github.com/aborokhvostov/ApertureCue/releases/tag/v0.1.0-alpha.25). The archive includes the live OBJ exercise, calibration files and original demos. The app uses ad hoc signing without notarization. [Archive verification and checksum](docs/verification/distribution.md#alpha-25)
 
@@ -186,7 +186,7 @@ Stage 7 has independent Syphon and Ableton Link tests with separately built
 helpers. The [Syphon format](docs/external-video-spec.md) and [Link setup](docs/ableton-link.md)
 describe the helpers and the test scope.
 
-The GitHub Actions workflow defines macOS build/core-test/package jobs and a Linux Swift 6 core-test job. The exact revision must pass actual remote jobs before a release is called verified. Windows desktop support and Windows CI are pending; the Linux job does not build a desktop UI. Physical projectors, multiple external displays and lighting devices have separate verification requirements.
+GitHub Actions runs a macOS build and package job, a Linux Swift 6 core job, and a separate Windows and Ubuntu desktop matrix. The desktop matrix builds installers, runs the installed application on virtual displays, exports and decodes H.264/AAC, and checks five minutes of repeated `.acshow` playback. Each preview cites its exact verified revision. Physical projectors, external displays and lighting devices have separate verification requirements.
 
 To assemble the current Apple Silicon development distribution after building and generating the demo:
 

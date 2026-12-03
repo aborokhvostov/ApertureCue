@@ -7,6 +7,13 @@ import tarfile
 import zipfile
 
 folder, revision = Path(sys.argv[1]), sys.argv[2]
+
+def print_checksum(path):
+    with path.open('rb') as stream:
+        digest = hashlib.file_digest(stream, 'sha256')
+    print(f'{digest.hexdigest()}  {path.name}', flush=True)
+
+
 source = subprocess.check_output(['git', 'ls-tree', '-r', '--name-only', revision, '--', 'Sources', 'Tests', 'desktop/src', 'desktop/scripts', 'desktop/test'], text=True).splitlines()
 source += ['Package.swift', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'desktop/package.json', 'desktop/package-lock.json', 'docs/desktop-port.md']
 for target, archive, executable in [('windows-x64', 'zip', b'MZ'), ('linux-x64', 'tar.gz', b'\x7fELF')]:
@@ -43,8 +50,31 @@ for target, archive, executable in [('windows-x64', 'zip', b'MZ'), ('linux-x64',
                 original = subprocess.check_output(['git', 'show', f'{revision}:{tracked[name]}'])
                 assert content.replace(b'\r\n', b'\n') == original, name
         assert not any(x.endswith(('/Verified.acshow', '/video.mp4')) for x in actual)
-    with path.open('rb') as stream:
-        digest = hashlib.sha256()
-        for block in iter(lambda: stream.read(1024 * 1024), b''):
-            digest.update(block)
-        print(f'{digest.hexdigest()}  {path.name}', flush=True)
+    print_checksum(path)
+
+if '--installers' in sys.argv[3:]:
+    deb = folder / 'ApertureCue-linux-x64.deb'
+    assert subprocess.check_output(['dpkg-deb', '-f', deb, 'Package'], text=True).strip() == 'aperturecue'
+    assert subprocess.check_output(['dpkg-deb', '-f', deb, 'Architecture'], text=True).strip() == 'amd64'
+    with subprocess.Popen(['dpkg-deb', '--fsys-tarfile', deb], stdout=subprocess.PIPE) as process:
+        with tarfile.open(fileobj=process.stdout, mode='r|') as data:
+            launchers = set()
+            for member in data:
+                name = PurePosixPath(member.name)
+                assert not name.is_absolute() and '..' not in name.parts, name
+                assert name.name not in {'ffmpeg', 'ffmpeg.exe', 'ffprobe', 'ffprobe.exe'}, name
+                if str(name) == 'opt/aperturecue/chrome-sandbox':
+                    assert member.uid == 0 and member.gid == 0 and member.mode == 0o4755
+                    launchers.add('sandbox')
+                if str(name) == 'usr/bin/aperturecue':
+                    assert member.issym() and member.linkname == '/opt/aperturecue/ApertureCue'
+                    launchers.add('aperturecue')
+            assert launchers == {'sandbox', 'aperturecue'}
+        process.stdout.read()
+        assert process.wait() == 0
+    print_checksum(deb)
+
+    setup = folder / 'ApertureCue-windows-x64-setup.exe'
+    with setup.open('rb') as executable:
+        assert executable.read(2) == b'MZ'
+    print_checksum(setup)
