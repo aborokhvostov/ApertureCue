@@ -72,3 +72,23 @@ jobs:
           $electron = Resolve-Path 'desktop/node_modules/electron/dist/electron.exe'
           $process = Start-Process -FilePath $electron -ArgumentList 'desktop','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--desktop-self-test' -NoNewWindow -PassThru -Wait
           exit $process.ExitCode
+      - name: Package the optional receiver with source and licenses
+        shell: pwsh
+        run: |
+          $folder = Join-Path $env:RUNNER_TEMP 'ApertureCue-Spout-windows-x64'
+          New-Item -ItemType Directory -Path $folder | Out-Null
+          Copy-Item (Join-Path $env:RUNNER_TEMP 'spout-probe/Release/aperturecue-spout.exe') $folder
+          Copy-Item LICENSE (Join-Path $folder 'LICENSE-ApertureCue.txt')
+          Copy-Item (Join-Path $env:RUNNER_TEMP 'Spout2/LICENSE') (Join-Path $folder 'LICENSE-Spout2.txt')
+          Copy-Item docs/spout-input.md (Join-Path $folder 'START-HERE.md')
+          Copy-Item optional/spout (Join-Path $folder 'source') -Recurse
+          "Upstream Spout2 source: https://github.com/leadedge/Spout2/tree/$env:SPOUT_REVISION" |
+            Set-Content -LiteralPath (Join-Path $folder 'UPSTREAM.txt')
+          Compress-Archive -Path $folder -DestinationPath (Join-Path $env:RUNNER_TEMP 'ApertureCue-Spout-windows-x64.zip')
+      - name: Archive the verified optional receiver
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ApertureCue-Spout-windows-x64-${{ github.sha }}
+          path: ${{ runner.temp }}/ApertureCue-Spout-windows-x64.zip
+          if-no-files-found: error
+          retention-days: 14
