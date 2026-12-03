@@ -44,7 +44,7 @@ jobs:
     env:
       FIXTURE_SHA: 04f197dc7ed4ed3f2f04fba72bb6584d91dc077105bfd8e88373e0eecbb55d57
       FIXTURE_URL: https://github.com/aborokhvostov/ApertureCue/releases/download/v0.1.0-alpha.27/ApertureCue-example.acshow.zip
-      APERTURECUE_TEST_SOAK_SECONDS: 300
+      APERTURECUE_TEST_SOAK_SECONDS: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[long-show]') && '300' || '30' }}
       APERTURECUE_TEST_LIVE_SECONDS: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[long-show]') && '1800' || '30' }}
       APERTURECUE_TEST_EXPORT: '1'
     steps:

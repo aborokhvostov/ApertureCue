@@ -26,7 +26,7 @@ Mesh-деформации, цветовые эффекты, материалы, 
 ## Установка и запуск
 
 - Ubuntu 24.04 x64. Установите пакет командой `sudo apt install ./ApertureCue-linux-x64.deb` и запустите `aperturecue`. Для экспорта установите `ffmpeg`, если его ещё нет. В пакете используется статический Swift runtime. Системные библиотеки устанавливает APT.
-- Windows x64. Установите официальный Swift 6.4.2 с его зависимостями, затем запустите `ApertureCue-windows-x64-setup.exe`. Приложение появляется в меню «Пуск» и устанавливается для текущего пользователя. Приложение и установщик пока без Authenticode-подписи. [Установка Swift](https://www.swift.org/install/)
+- Windows x64. Запустите `ApertureCue-windows-x64-setup.exe`. Начиная с пакета Preview 4, библиотеки Swift лежат рядом с мостом. Preview 3 требует установленный Swift 6.4.2. Приложение появляется в меню «Пуск» и устанавливается для текущего пользователя. Приложение и установщик пока без Authenticode-подписи. [Установка Swift](https://www.swift.org/install/)
 
 Архивы для запуска без установки нужно распаковывать целиком. В Ubuntu окружение должно разрешать штатный механизм песочницы Electron. Физические дисплеи, GPU и драйверы, HDMI и USB-проигрывание на проекторе проверяются отдельно.
 
@@ -42,4 +42,4 @@ npm --prefix desktop start
 
 Если ядро построено в другом каталоге, `APERTURECUE_CORE` должен указывать на `ApertureCueBridge` или `ApertureCueBridge.exe`.
 
-Автоматический прогон установленного приложения использует `--desktop-self-test`. Укажите в `APERTURECUE_TEST_SHOW` путь к распакованному оригинальному `Verified.acshow` из alpha 27. `APERTURECUE_TEST_EXPORT=1` включает проверку MP4 с декодированием результата и отменой. `APERTURECUE_TEST_SOAK_SECONDS` задаёт длительность циклического воспроизведения с подсчётом кадров, отбросов и изменения RSS. Для CI настроено 300 секунд на виртуальных дисплеях. [Alpha 27](https://github.com/aborokhvostov/ApertureCue/releases/tag/v0.1.0-alpha.27)
+Автоматический прогон установленного приложения использует `--desktop-self-test`. `APERTURECUE_TEST_SHOW` указывает на распакованный оригинальный `Verified.acshow` из alpha 27. `APERTURECUE_TEST_EXPORT=1` проверяет MP4, отмену и пропажу источника. `APERTURECUE_TEST_SOAK_SECONDS` задаёт длительность прогона `.acshow`. `APERTURECUE_TEST_LIVE_SECONDS` включает отдельную сцену 1920×1080 с двумя H.264, масками, OBJ и циклом переходов. Пометка `[long-show]` в сообщении коммита запускает в CI пять минут `.acshow` и 30 минут живой композиции. Обычный push выполняет по 30 секунд каждого сценария. [Alpha 27](https://github.com/aborokhvostov/ApertureCue/releases/tag/v0.1.0-alpha.27)

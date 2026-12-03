@@ -298,17 +298,28 @@ function updateMedia(now, layerIDs) {
     const sample = position(source, now, element.duration);
     if (!sample) { element.pause(); continue; }
     element.volume = source.volume;
+    element.muted = source.volume === 0;
+    const playback = source.playback;
+    const loop = playback ? playback.mode === 'loop' : source.loop;
+    element.loop = loop && !(playback?.trimIn > 0) && !(playback?.trimOut < element.duration);
     if (element.playbackRate !== sample.rate) {
       try { element.playbackRate = sample.rate; }
       catch { status(`Unsupported playback speed for ${source.name}.`, true); element.pause(); continue; }
     }
     const shouldPlay = isPlaying && !sample.ended;
-    if (Math.abs(element.currentTime - sample.at) > (shouldPlay ? 0.18 : 0.012) && !element.seeking) element.currentTime = sample.at;
+    // Present the frame that completed before starting another correction.
+    if (entry.texture) uploadVideo(entry);
+    const hostTime = performance.now();
+    if (element.readyState >= 2 && !element.seeking && !entry.starting &&
+        Math.abs(element.currentTime - sample.at) > (shouldPlay ? 0.18 : 0.012) &&
+        (!shouldPlay || hostTime - (entry.lastCorrection ?? -Infinity) >= 750)) {
+      entry.lastCorrection = hostTime;
+      element.currentTime = sample.at;
+    }
     if (shouldPlay && element.paused && !element.seeking && !entry.starting) {
       entry.starting = true;
       element.play().catch(() => {}).finally(() => { entry.starting = false; });
     } else if (!shouldPlay && !element.paused) element.pause();
-    if (entry.texture) uploadVideo(entry);
   }
   return longest;
 }
@@ -410,7 +421,7 @@ function uploadVideo(entry) {
   if (!entry.videoDirty) {
     // Off-DOM video can advance under a software compositor without frame callbacks.
     const now = performance.now();
-    if (video.paused || now - entry.lastVideoNotification < 200 || now - (entry.lastUploadHost ?? 0) < 1000 / 30 ||
+    if (now - entry.lastVideoNotification < 200 || now - (entry.lastUploadHost ?? 0) < 1000 / 30 ||
         entry.last === video.currentTime) return;
   }
   entry.videoDirty = false;

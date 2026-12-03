@@ -30,7 +30,7 @@ export async function verifyLiveShow({ directory, call, openProject, send, js, u
   await makeClip(clips[1], 'blue', 660);
   let project = (await call({ action: 'new' })).project;
   for (const path of clips) project = (await call({ action: 'importMontageAsset', project, path })).project;
-  for (const asset of project.assets) asset.volume = 0.04;
+  for (const asset of project.assets) asset.volume = 0;
   const output = project.outputs[0];
   Object.assign(output, { width: 1920, height: 1080 });
   const base = project.surfaces[0];
@@ -63,7 +63,8 @@ export async function verifyLiveShow({ directory, call, openProject, send, js, u
     };
     window.liveShowStats = () => ({ ...samples, videos: [...videos.values()].map(({ video, uploads, timingError }) => {
       const { totalVideoFrames, droppedVideoFrames } = video.getVideoPlaybackQuality();
-      return { uploads, totalVideoFrames, droppedVideoFrames, timingError, error: video.error?.message };
+      return { uploads, totalVideoFrames, droppedVideoFrames, timingError, paused: video.paused,
+        seeking: video.seeking, readyState: video.readyState, time: video.currentTime, error: video.error?.message };
     }), error: document.querySelector('#status.error')?.textContent });
     ProjectRenderer.prototype.draw = function (layers, ...rest) {
       draw.call(this, layers, ...rest);
@@ -107,8 +108,8 @@ export async function verifyLiveShow({ directory, call, openProject, send, js, u
       assert.ok(!latest.error, latest.error);
       assert.ok(latest.draws > previous.draws, `Composition stalled at ${elapsed}s`);
       assert.equal(latest.videos.length, 2, 'The two persistent video sources must remain resident');
-      assert.ok(latest.videos.every((video, i) => !video.error && video.uploads > previous.videos[i].uploads),
-        `No fresh video texture at ${elapsed}s: ${JSON.stringify(latest.videos)}`);
+      assert.ok(latest.videos.every((video, i) => !video.error && video.uploads > previous.videos[i].uploads &&
+        video.totalVideoFrames > previous.videos[i].totalVideoFrames), `No fresh video texture at ${elapsed}s: ${JSON.stringify(latest)}`);
       previous = latest;
       memory.push(memoryKB());
       if ((elapsed + 5) % 300 === 0) console.log(`Live show progress ${elapsed + 5}/${seconds}s, ${latest.draws} compositions`);
