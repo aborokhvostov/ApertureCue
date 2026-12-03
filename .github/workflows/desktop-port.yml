@@ -25,7 +25,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-port-${{ github.ref }}-${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[long-show]') && 'soak' || 'smoke' }}
+  group: desktop-port-${{ github.ref }}-${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[long-show]') && github.sha || 'smoke' }}
   cancel-in-progress: true
 
 jobs:
@@ -146,20 +146,11 @@ jobs:
           if ($compilerSetup.ExitCode -ne 0) { exit $compilerSetup.ExitCode }
           & (Join-Path $inno 'ISCC.exe') "/DPackageDir=$location" "/O$env:RUNNER_TEMP" desktop/scripts/windows-installer.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $installed = Join-Path $env:RUNNER_TEMP 'clean-install'
-          if (Test-Path $installed) { throw 'The install target already exists' }
           $setup = Join-Path $env:RUNNER_TEMP 'ApertureCue-windows-x64-setup.exe'
-          $setupProcess = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=$installed" -Wait -PassThru
-          if ($setupProcess.ExitCode -ne 0) { exit $setupProcess.ExitCode }
-          $env:APERTURECUE_TEST_PROFILE = Join-Path $env:RUNNER_TEMP 'windows-app-profile'
-          New-Item -ItemType Directory -Path $env:APERTURECUE_TEST_PROFILE | Out-Null
+          $upgradeProfile = Join-Path $env:RUNNER_TEMP 'upgrade-app-profile'
+          New-Item -ItemType Directory -Path $upgradeProfile | Out-Null
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
           Remove-Item Env:SDKROOT -ErrorAction SilentlyContinue
-          $arguments = '--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--desktop-self-test'
-          $process = Start-Process -FilePath (Join-Path $installed 'ApertureCue.exe') -ArgumentList $arguments -Wait -PassThru -NoNewWindow
-          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
-          $uninstall = Start-Process -FilePath (Join-Path $installed 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
-          if ($uninstall.ExitCode -ne 0 -or (Test-Path (Join-Path $installed 'ApertureCue.exe'))) { throw 'The installation did not uninstall cleanly' }
           $previous = Join-Path $env:RUNNER_TEMP 'ApertureCue-previous-setup.exe'
           Invoke-WebRequest 'https://github.com/aborokhvostov/ApertureCue/releases/download/v0.1.0-stage10-preview.3/ApertureCue-windows-x64-setup.exe' -OutFile $previous
           if ((Get-FileHash $previous -Algorithm SHA256).Hash -ne 'cd4884860567fadc6f208a65636430298ba01858f47805562d4029b8154381af') { throw 'Previous installer digest mismatch' }
@@ -167,7 +158,7 @@ jobs:
           $silent = '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=$upgrade"
           $previousInstall = Start-Process -FilePath $previous -ArgumentList $silent -Wait -PassThru
           if ($previousInstall.ExitCode -ne 0) { exit $previousInstall.ExitCode }
-          $marker = Join-Path $env:APERTURECUE_TEST_PROFILE 'original-profile-marker.txt'
+          $marker = Join-Path $upgradeProfile 'original-profile-marker.txt'
           'settings survive installer upgrade' | Set-Content -LiteralPath $marker
           $updated = Start-Process -FilePath $setup -ArgumentList $silent -Wait -PassThru
           if ($updated.ExitCode -ne 0) { exit $updated.ExitCode }
@@ -177,7 +168,18 @@ jobs:
           if ((Get-Content -LiteralPath $marker) -ne 'settings survive installer upgrade') { throw 'The update did not preserve the profile' }
           $removed = Start-Process -FilePath (Join-Path $upgrade 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
           if ($removed.ExitCode -ne 0 -or (Test-Path (Join-Path $upgrade 'ApertureCue.exe')) -or !(Test-Path $marker)) { throw 'The upgraded installation did not uninstall cleanly' }
-          Write-Host 'PASS clean install without Swift on PATH, Preview 3 upgrade, profile preservation and uninstall'
+          Write-Host 'PASS Preview 3 upgrade without Swift on PATH, profile preservation and uninstall'
+          $installed = Join-Path $env:RUNNER_TEMP 'clean-install'
+          if (Test-Path $installed) { throw 'The install target already exists' }
+          $env:APERTURECUE_TEST_PROFILE = Join-Path $env:RUNNER_TEMP 'windows-app-profile'
+          New-Item -ItemType Directory -Path $env:APERTURECUE_TEST_PROFILE | Out-Null
+          $setupProcess = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=$installed" -Wait -PassThru
+          if ($setupProcess.ExitCode -ne 0) { exit $setupProcess.ExitCode }
+          $arguments = '--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--desktop-self-test'
+          $process = Start-Process -FilePath (Join-Path $installed 'ApertureCue.exe') -ArgumentList $arguments -Wait -PassThru -NoNewWindow
+          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+          $uninstall = Start-Process -FilePath (Join-Path $installed 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0 -or (Test-Path (Join-Path $installed 'ApertureCue.exe'))) { throw 'The installation did not uninstall cleanly' }
           Compress-Archive -Path $location -DestinationPath (Join-Path $env:RUNNER_TEMP 'ApertureCue-windows-x64.zip')
       - name: Archive verified desktop build
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
