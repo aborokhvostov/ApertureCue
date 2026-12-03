@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: aperturecue-stage10-preview-1
+  group: aperturecue-stage10-preview-2
 
 jobs:
   publish:
@@ -19,9 +19,9 @@ jobs:
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ github.token }}
-      PREVIEW_SOURCE: 8cec0317562652d4e48a9f65e6d9038ba135b81b
-      PREVIEW_RUN: '46978712595'
-      PREVIEW_TAG: v0.1.0-stage10-preview.1
+      PREVIEW_SOURCE: ed62fa2f3c3e30c9301c33729b48eee9ac11c73d
+      PREVIEW_RUN: '47060364464'
+      PREVIEW_TAG: v0.1.0-stage10-preview.2
     steps:
       - name: Check out preview promotion code and source history
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -46,12 +46,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          notes="$GITHUB_WORKSPACE/docs/verification/stage-10/preview-release-notes.md"
+          notes="$GITHUB_WORKSPACE/docs/verification/stage-10/preview-2-release-notes.md"
           cd "$RUNNER_TEMP/preview"
           release=$(gh release create "$PREVIEW_TAG" --repo "$GITHUB_REPOSITORY" --target "$PREVIEW_SOURCE" \
-            --title 'ApertureCue Stage 10 Preview 1 · Windows and Linux' --notes-file "$notes" \
+            --title 'ApertureCue Stage 10 Preview 2 · Windows and Linux' --notes-file "$notes" \
             --draft --prerelease --latest=false ApertureCue-windows-x64.zip ApertureCue-linux-x64.tar.gz SHA256SUMS.txt)
-          release_id=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.tag_name == "v0.1.0-stage10-preview.1" and .draft) | .id')
+          release_id=$(gh api "repos/$GITHUB_REPOSITORY/releases" | jq -r --arg tag "$PREVIEW_TAG" '.[] | select(.tag_name == $tag and .draft) | .id')
           test -n "$release_id"
           gh api "repos/$GITHUB_REPOSITORY/releases/$release_id/assets" --jq '.[] | [.digest, .name] | @tsv' > uploaded.tsv
           sha256sum ApertureCue-windows-x64.zip ApertureCue-linux-x64.tar.gz SHA256SUMS.txt | sort > local.sha256
