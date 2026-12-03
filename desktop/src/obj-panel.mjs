@@ -47,7 +47,7 @@ export function installOBJPanel({ state, output, request }) {
     $('obj-fields').disabled = !scene;
     if (!scene) return;
     $('obj-texture').replaceChildren(new Option('Checker', ''), ...project.sources.filter(asset => ['image', 'sequence', 'video'].includes(asset.kind))
-      .map(asset => new Option(asset.name, asset.id)));
+      .map(asset => new Option(asset.name, asset.id)), ...project.montages.map(montage => new Option(`Montage · ${montage.name}`, montage.id)));
     $('obj-texture').value = scene.mediaID ?? '';
     $('obj-output').replaceChildren(new Option('All outputs', ''), ...project.outputs.map(item => new Option(item.name, item.id)));
     $('obj-output').value = scene.outputID ?? '';

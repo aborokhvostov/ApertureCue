@@ -17,10 +17,12 @@ const executable = process.env.APERTURECUE_CORE || (app.isPackaged
 const files = new Map(Object.entries({
   '/index.html': 'text/html', '/style.css': 'text/css', '/editor.mjs': 'text/javascript',
   '/renderer.mjs': 'text/javascript', '/tracks.mjs': 'text/javascript', '/mask-panel.mjs': 'text/javascript',
-  '/obj-pass.mjs': 'text/javascript', '/gl-program.mjs': 'text/javascript', '/obj-panel.mjs': 'text/javascript'
+  '/obj-pass.mjs': 'text/javascript', '/gl-program.mjs': 'text/javascript', '/obj-panel.mjs': 'text/javascript',
+  '/montage-sampler.mjs': 'text/javascript', '/montage-panel.mjs': 'text/javascript', '/montage-audio.mjs': 'text/javascript'
 }));
 const undo = [], redo = [];
 let window, document, documentPath, baseline, openedShow, presentation;
+let documentGeneration = 0;
 let pending = Promise.resolve();
 const test = process.argv.includes('--desktop-self-test');
 
@@ -52,8 +54,8 @@ function current() {
   const displays = screen.getAllDisplays().map(display => ({ id: display.id, name: display.label || `Display ${display.id}`,
     width: display.bounds.width, height: display.bounds.height, primary: display.id === screen.getPrimaryDisplay().id }));
   return { name: project.name, file: documentPath ? basename(documentPath) : null, outputs: project.outputs, layers,
-    sources, groups, globalMasks, maskScopes, liveOBJ, warnings, presentationIssues, show, displays, presenting: !!presentation,
-    dirty: !clean(), undo: undo.length > 0, redo: redo.length > 0 };
+    sources, montages: project.montages, groups, globalMasks, maskScopes, liveOBJ, warnings, presentationIssues, show, displays, presenting: !!presentation,
+    dirty: !clean(), generation: documentGeneration, undo: undo.length > 0, redo: redo.length > 0 };
 }
 
 async function project(action, values = {}) {
@@ -62,6 +64,7 @@ async function project(action, values = {}) {
 
 async function replace(action, path) {
   document = await project(action, { path });
+  documentGeneration++;
   documentPath = path;
   baseline = JSON.stringify(document.project);
   openedShow = null;
@@ -147,11 +150,13 @@ async function command(action, values) {
     case 'edit': return edit(action, { surfaceID: values.surfaceID, name: values.name, opacity: values.opacity, color: values.color,
       generator: values.generator, enabled: values.enabled, clearOutput: values.clearOutput, outputID: values.outputID });
     case 'source': return edit(action, { surfaceID: values.surfaceID, assetID: values.assetID });
-    case 'import': {
-      const path = await pick({ title: 'Import Media to Surface', properties: ['openFile'],
+    case 'import': case 'importMontageAsset': {
+      const path = await pick({ title: action === 'import' ? 'Import Media to Surface' : 'Import Montage Media', properties: ['openFile'],
         filters: [{ name: 'Media', extensions: ['png','jpg','jpeg','webp','bmp','webm','mp4','mov','m4v','wav','mp3','flac','ogg','m4a'] }] });
       return path ? edit(action, { surfaceID: values.surfaceID, path }) : current();
     }
+    case 'saveMontage': return edit(action, { montage: values.montage });
+    case 'removeMontage': return edit(action, { montageID: values.montageID });
     case 'undo': case 'redo': {
       const from = action === 'undo' ? undo : redo;
       const to = action === 'undo' ? redo : undo;

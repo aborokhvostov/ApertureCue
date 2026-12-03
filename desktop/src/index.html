@@ -57,6 +57,7 @@
       </form>
       <button id="open-masks" class="inspector-action">Masks…</button>
       <button id="open-obj" class="inspector-action">3D model…</button>
+      <button id="open-montage" class="inspector-action">Montage…</button>
       <div id="scope" role="note"></div>
     </aside>
   </main>
@@ -84,6 +85,33 @@
       </fieldset>
       <p id="mask-error" role="alert" hidden></p>
       <div class="line dialog-actions"><button id="mask-close" type="button">Close</button><button id="mask-remove" type="button">Remove</button><button id="mask-save" type="submit" class="primary">Apply mask</button></div>
+    </form>
+  </dialog>
+  <dialog id="montage-panel" aria-labelledby="montage-heading">
+    <form id="montage-form">
+      <h2 id="montage-heading">Montage</h2>
+      <label>Montage <select id="montage-item"></select></label>
+      <label>Name <input id="montage-name" maxlength="120" required></label>
+      <label>Duration (s) <input id="montage-duration" type="number" min="0.001" step="any" required></label>
+      <label>Gaps <select id="montage-gap"><option value="black">Black</option><option value="skip">Reveal layers below</option></select></label>
+      <label class="dialog-check"><input id="montage-loop" type="checkbox"> Loop montage</label>
+      <button id="montage-import" type="button">Import clip media…</button>
+      <fieldset id="montage-clip-fields">
+        <label>Clip <select id="montage-clip"></select></label>
+        <label>Source <select id="montage-asset"></select></label>
+        <label>Start (s) <input id="clip-start" type="number" step="any" min="0"></label>
+        <label>Length (s) <input id="clip-duration" type="number" step="any" min="0.001"></label>
+        <label>Fade-in (s) <input id="clip-fade" type="number" step="any" min="0"></label>
+        <div id="clip-trim">
+          <label>In (s) <input id="clip-in" type="number" step="any" min="0"></label>
+          <label>Out (s) <input id="clip-out" type="number" step="any" min="0.001"></label>
+          <label>Rate <input id="clip-rate" type="number" step="any" min="-4" max="4"></label>
+          <div class="line"><label class="dialog-check"><input id="clip-loop" type="checkbox"> Loop clip</label><label class="dialog-check" id="clip-sound-label"><input id="clip-sound" type="checkbox"> Movie sound</label></div>
+        </div>
+        <div class="line"><button id="clip-save" type="button">Apply clip</button><button id="clip-remove" type="button">Remove clip</button></div>
+      </fieldset>
+      <p id="montage-error" role="alert" hidden></p>
+      <div class="line dialog-actions"><button id="montage-close" type="button">Close</button><button id="montage-remove" type="button">Remove montage</button><button id="montage-save" type="submit" class="primary">Save montage</button></div>
     </form>
   </dialog>
   <dialog id="obj-panel" aria-labelledby="obj-heading">

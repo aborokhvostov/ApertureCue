@@ -5,8 +5,9 @@ import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { setTimeout as delay } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
+import { prepareMontages, sampleMontage } from '../src/montage-sampler.mjs';
 
-function png() {
+function png(reverse = false) {
   const crc = input => {
     let sum = 0xffffffff;
     for (const byte of input) {
@@ -26,7 +27,7 @@ function png() {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(16, 0); header.writeUInt32BE(16, 4); header[8] = 8; header[9] = 2;
   const pixels = Buffer.alloc(16 * 49);
-  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) pixels[y * 49 + 1 + x * 3 + (y < 8 ? 0 : 2)] = 255;
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) pixels[y * 49 + 1 + x * 3 + ((y < 8) !== reverse ? 0 : 2)] = 255;
   return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]), chunk('IHDR', header), chunk('IDAT', deflateSync(pixels)), chunk('IEND')]);
 }
 
@@ -53,6 +54,7 @@ export async function verifyDesktop({ window, call, openProject, show, send, cur
   }
   function color(pixels, index) { return pixels[index] > 210 && pixels.every((value, i) => i === index || value < 40); }
   try {
+    await until(() => js("document.getElementById('filename').textContent.length > 0"), 'The desktop renderer did not initialize', 20_000);
     const image = join(dir, 'Calibration café.png');
     await writeFile(image, png());
     let project = (await call({ action: 'new' })).project;
@@ -199,6 +201,117 @@ export async function verifyDesktop({ window, call, openProject, show, send, cur
     console.log(`PASS ${process.platform}: imported and reopened live OBJ, depth beats face order, authored normals, texture, clipping, output mask and lighting controls`);
 
     const fixture = process.env.APERTURECUE_TEST_SHOW;
+    const otherImage = join(dir, 'Blue calibration.png');
+    await writeFile(otherImage, png(true));
+    let montageProject = (await call({ action: 'new' })).project;
+    Object.assign(montageProject.surfaces[0], { output: rectangle(0, 0, 1, 1), generator: 'solid', color: [0, 1, 0] });
+    const top = { ...montageProject.surfaces[0], id: uuid(), name: 'Montage output', color: [1, 1, 1] };
+    montageProject.surfaces.push(top);
+    for (const path of [image, otherImage]) montageProject = (await call({ action: 'importMontageAsset', project: montageProject, path })).project;
+    if (fixture) montageProject = (await call({ action: 'importMontageAsset', project: montageProject, path: join(fixture, 'audio.wav') })).project;
+    const montageID = uuid();
+    const take = (assetID, start, duration, crossfadeIn) => ({ id: uuid(), assetID, start, duration, sourceIn: 0, sourceOut: 1,
+      rate: 1, loop: false, crossfadeIn });
+    const first = take(montageProject.assets[0].id, 0, 0.7);
+    const second = take(montageProject.assets[1].id, 0.5, 0.5, 0.2);
+    const montage = { id: montageID, name: 'Original dissolve', duration: 3.2, gapMode: 'skip', loop: false, clips: [first, second] };
+    if (fixture) montage.clips.push({ ...take(montageProject.assets[2].id, 0, 3), loop: true });
+    montageProject = (await call({ action: 'saveMontage', project: montageProject, montage })).project;
+    montageProject = (await call({ action: 'source', project: montageProject, surfaceID: top.id, assetID: montageID })).project;
+    const plan = prepareMontages(montageProject.montages, montageProject.assets).get(montageID);
+    for (const time of [0, 0.5, 0.6, 0.7, 0.9, 1, 1.25]) {
+      const native = await call({ action: 'sampleMontage', project: montageProject, montageID, time });
+      const web = sampleMontage(plan, time);
+      for (const lane of ['visual', 'audio']) {
+        assert.equal(web[lane].length, native[lane].length);
+        for (const [index, leg] of web[lane].entries()) {
+          const anchor = native[lane][index];
+          assert.equal(leg.clip.id, anchor.id);
+          assert.equal(leg.cycle, anchor.clipCycle);
+          assert.ok(Math.abs(leg.at - anchor.time) < 1e-9 && Math.abs(leg.weight - anchor.weight) < 1e-9);
+        }
+      }
+    }
+    assert.ok(sampleMontage({ ...plan, loop: true }, 3.8).visual.length === 2);
+    const montageFile = join(dir, 'Original montage.aperturecue.json');
+    await call({ action: 'save', project: montageProject, path: montageFile });
+    send(await openProject(montageFile));
+    if (fixture) {
+      const length = await js(`(async () => {
+        const sound = (await aperture.request('state')).sources.find(asset => asset.kind === 'audio');
+        const response = await fetch(sound.url, { signal: AbortSignal.timeout(5000) });
+        return (await response.arrayBuffer()).byteLength;
+      })()`);
+      assert.equal(length, (await readFile(join(fixture, 'audio.wav'))).length, 'The local media protocol truncated a multi-chunk file');
+    }
+    const scrub = value => js(`(() => {
+      const transport = document.getElementById('time'); transport.value = '${value}'; transport.dispatchEvent(new Event('input'));
+    })()`);
+    await until(async () => color(await rgb(0.5, 0.25), 0), 'The first clip was not mapped to the surface');
+    await scrub(0.6);
+    await until(async () => {
+      const [r, g, b] = await rgb(0.5, 0.25);
+      return r > 120 && r < 135 && b > 120 && b < 135 && g < 10;
+    }, 'The overlapping clips did not dissolve at the midpoint');
+    await scrub(0.8);
+    await until(async () => color(await rgb(0.5, 0.25), 2), 'The incoming clip did not replace the outgoing clip');
+    await scrub(1.1);
+    await until(async () => color(await rgb(0.5, 0.25), 1), 'The skip gap did not expose the layer below');
+    await js(`(() => {
+      document.getElementById('open-montage').click();
+      const choice = document.getElementById('montage-item');
+      choice.value = '${montageID}'; choice.dispatchEvent(new Event('change'));
+      document.getElementById('montage-gap').value = 'black';
+      document.getElementById('montage-save').click();
+    })()`);
+    await until(async () => current().dirty && (await rgb(0.5, 0.25)).join(',') === '0,0,0', 'Montage dialog did not apply a black gap');
+    await js("document.getElementById('montage-close').click()");
+    if (fixture) {
+      await scrub(0);
+      await until(async () => await js("document.getElementById('clock').textContent === '0:00.000'") && color(await rgb(0.5, 0.25), 0),
+        'The montage did not return to the first frame before starting audio');
+      await js(`(async () => {
+        const { MontageAudio } = await import('/montage-audio.mjs');
+        const update = MontageAudio.prototype.update;
+        window.montageSchedule = [];
+        MontageAudio.prototype.update = function(legs, running) {
+          update.call(this, legs, running);
+          if (running && window.montageSchedule.length < 12 && (legs.length || window.montageSchedule.length < 2)) {
+            window.montageSchedule.push({ clock: document.getElementById('clock').textContent, legs: legs.map(l => [l.at, l.audioEnd, l.weight]), nodes: this.nodes.size,
+              cache: [...this.cache.values()].map(item => item.buffer?.duration ?? 0), decoding: this.decoding });
+          }
+        };
+        const resume = AudioContext.prototype.resume;
+        AudioContext.prototype.resume = function() { window.montageContext = this; return resume.call(this); };
+        const start = AudioBufferSourceNode.prototype.start;
+        AudioBufferSourceNode.prototype.start = function(...arguments_) {
+          const peak = Math.max(...this.buffer.getChannelData(0).subarray(0, 512));
+          window.montageSound = { context: this.context, started: this.context.currentTime, peak, channels: this.buffer.numberOfChannels };
+          return start.apply(this, arguments_);
+        };
+      })()`);
+      const point = await js(`(() => { const r = document.getElementById('play').getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      const input = window.webContents.debugger;
+      input.attach();
+      await input.sendCommand('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...point });
+      await input.sendCommand('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...point });
+      input.detach();
+      try {
+        await until(() => js(`(() => { const sound = window.montageSound;
+          return sound?.channels === 2 && sound.peak > 0.12 && sound.context.currentTime - sound.started >= 0.08;
+        })()`), 'The original stereo montage sound did not decode and advance the audio clock');
+      } catch (error) {
+        const trace = await js(`({ contextState: window.montageContext?.state, time: window.montageContext?.currentTime,
+          start: window.montageSound?.started, peak: window.montageSound?.peak, channels: window.montageSound?.channels,
+          schedule: window.montageSchedule,
+          play: document.getElementById('play').textContent, active: navigator.userActivation.hasBeenActive })`);
+        throw new Error(`${error.message} ${JSON.stringify(trace)}`);
+      }
+      await js("document.getElementById('play').click()");
+    }
+    console.log(`PASS ${process.platform}: montage schedule matches MappingCore, clip dissolve, skip/black gaps, separate audio and editor settings`);
+
     if (fixture) {
       const clip = join(dir, 'Original show.mp4');
       await copyFile(join(fixture, 'video.mp4'), clip);

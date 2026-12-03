@@ -22,6 +22,8 @@ in vec2 uv;
 in vec3 surfaceNormal;
 flat in vec3 fallbackNormal;
 uniform sampler2D material;
+uniform sampler2D incomingMaterial;
+uniform float incomingWeight;
 uniform bool textured;
 uniform vec3 light;
 uniform vec2 levels;
@@ -30,6 +32,11 @@ void main() {
   vec3 rgb;
   if (textured) {
     vec4 sampleColor = texture(material, uv);
+    if (incomingWeight > 0.0) {
+      vec4 other = texture(incomingMaterial, uv);
+      sampleColor = mix(vec4(sampleColor.rgb * sampleColor.a, sampleColor.a), vec4(other.rgb * other.a, other.a), incomingWeight);
+      if (sampleColor.a > 1e-8) sampleColor.rgb /= sampleColor.a;
+    }
     if (sampleColor.a < 0.5) discard;
     rgb = sampleColor.rgb;
   } else {
@@ -54,7 +61,8 @@ export class OBJPass {
   constructor(gl) {
     this.gl = gl;
     this.program = linkProgram(gl, vertex, fragment);
-    this.u = Object.fromEntries(['clip', 'material', 'textured', 'light', 'levels'].map(name => [name, gl.getUniformLocation(this.program, name)]));
+    this.u = Object.fromEntries(['clip', 'material', 'incomingMaterial', 'incomingWeight', 'textured', 'light', 'levels']
+      .map(name => [name, gl.getUniformLocation(this.program, name)]));
     this.buffer = gl.createBuffer();
     this.vao = gl.createVertexArray();
     gl.bindVertexArray(this.vao);
@@ -87,15 +95,19 @@ export class OBJPass {
     gl.bufferData(gl.ARRAY_BUFFER, packed, gl.STATIC_DRAW);
   }
 
-  draw(texture, white) {
+  draw(media, white) {
     const gl = this.gl, { u, model } = this;
     const { lighting, mesh } = model.scene;
     gl.useProgram(this.program);
     gl.bindVertexArray(this.vao);
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, texture ?? white);
+    gl.bindTexture(gl.TEXTURE_2D, media?.first ?? white);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, media?.second ?? white);
     gl.uniform1i(u.material, 0);
-    gl.uniform1i(u.textured, !!texture);
+    gl.uniform1i(u.incomingMaterial, 3);
+    gl.uniform1f(u.incomingWeight, media?.weight ?? 0);
+    gl.uniform1i(u.textured, !!media);
     gl.uniformMatrix4fv(u.clip, false, model.clip);
     gl.uniform3fv(u.light, xyz(model.light));
     gl.uniform2f(u.levels, lighting?.enabled ? lighting.ambient : 1, lighting?.enabled ? lighting.diffuse : 0);

@@ -57,6 +57,8 @@ out vec4 pixel;
 uniform mat3 worldToLocal;
 uniform mat3 localToSource;
 uniform sampler2D image;
+uniform sampler2D incomingImage;
+uniform float incomingWeight;
 uniform sampler2D stroke;
 uniform vec3 color;
 uniform vec2 triangle[3];
@@ -80,6 +82,7 @@ vec2 project(mat3 matrix, vec2 point) {
 void main() {
   vec2 local = project(worldToLocal, canvasPoint);
   float border = min(min(local.x, 1.0 - local.x), min(local.y, 1.0 - local.y));
+  vec2 samplePoint = local;
   if (border < -0.0001) discard;
   if (kind == 1) {
     float a = cross2(triangle[1] - triangle[0], local - triangle[0]);
@@ -92,18 +95,32 @@ void main() {
     float closest = 1000.0;
     for (int i = 0; i < 256; ++i) {
       if (i + 1 >= strokeCount) break;
-      vec2 a = texelFetch(stroke, ivec2(i, 0), 0).rg * scale;
-      vec2 b = texelFetch(stroke, ivec2(i + 1, 0), 0).rg * scale;
-      vec2 line = b - a;
-      float t = clamp(dot(p-a,line) / max(1e-12, dot(line,line)), 0.0, 1.0);
-      closest = min(closest, length(p - a - t * line));
+      vec4 segment = texelFetch(stroke, ivec2(i * 2, 0), 0);
+      vec3 range = texelFetch(stroke, ivec2(i * 2 + 1, 0), 0).rgb;
+      float t = clamp(dot(p - segment.xy, segment.zw) / range.z, 0.0, 1.0);
+      vec2 delta = p - segment.xy - (t * range.z) * segment.zw;
+      float distance = length(delta);
+      if (distance < closest) {
+        closest = distance;
+        samplePoint = vec2(range.x + t * range.y, clamp(0.5 + cross2(segment.zw, delta) / strokeWidth, 0.0, 1.0));
+      }
     }
-    if (closest > strokeWidth / 2.0) discard;
+    border = min(border, strokeWidth / 2.0 - closest);
   }
 
-  vec2 uv = project(localToSource, local);
+  float shapeCoverage = kind == 3 ? clamp(border / max(fwidth(border), 1e-7) + 0.5, 0.0, 1.0) : 1.0;
+  if (shapeCoverage == 0.0) discard;
+  vec2 uv = project(localToSource, samplePoint);
+  if (any(isnan(uv)) || any(isinf(uv)) || any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) discard;
   vec4 texel;
-  if (useImage) texel = texture(image, uv);
+  if (useImage) {
+    texel = texture(image, uv);
+    if (incomingWeight > 0.0) {
+      vec4 other = texture(incomingImage, uv);
+      texel = mix(vec4(texel.rgb * texel.a, texel.a), vec4(other.rgb * other.a, other.a), incomingWeight);
+      if (texel.a > 1e-8) texel.rgb /= texel.a;
+    }
+  }
   else if (generator == 1) texel = vec4(uv.x, uv.y, 1.0 - uv.x, 1.0);
   else if (generator == 2) texel = vec4(1.0);
   else if (generator == 3) {
@@ -114,7 +131,7 @@ void main() {
     texel = vec4(vec3(mix(0.18, 0.86, checker)), 1.0);
   }
   vec3 tinted = pow(clamp(texel.rgb * color * brightness, 0.0, 1.0), vec3(1.0 / gamma));
-  float alpha = texel.a * opacity * maskCoverage(uv, canvasPoint) * (feather > 0.0 ? smoothstep(0.0, feather, border) : 1.0);
+  float alpha = texel.a * opacity * shapeCoverage * maskCoverage(uv, canvasPoint) * (feather > 0.0 ? smoothstep(0.0, feather, border) : 1.0);
   pixel = vec4(tinted * alpha, alpha);
 }`;
 
@@ -144,11 +161,14 @@ export class ProjectRenderer {
     if (!gl) throw new Error('This desktop session could not initialize WebGL 2.');
     const maskUniforms = ['corners', 'image', 'opacity', 'maskCount', 'maskStyle[0]', 'maskPoints', 'maskInverse'];
     this.layerPass = this.program(fragmentSource, [...maskUniforms, 'worldToLocal', 'localToSource', 'stroke', 'color', 'triangle',
-      'kind', 'generator', 'strokeCount', 'strokeWidth', 'gamma', 'brightness', 'feather', 'useImage']);
+      'kind', 'generator', 'strokeCount', 'strokeWidth', 'gamma', 'brightness', 'feather', 'useImage', 'incomingImage', 'incomingWeight']);
     this.postPass = this.program(postSource, maskUniforms);
     gl.useProgram(this.layerPass.handle);
     gl.uniform1i(this.layerPass.u.stroke, 1);
+    gl.uniform1i(this.layerPass.u.incomingImage, 3);
     this.white = this.texture();
+    this.black = this.texture([0, 0, 0, 255]);
+    this.transparent = this.texture([0, 0, 0, 0]);
     this.strokes = new Map();
     this.masks = new Map();
     this.targets = [];
@@ -165,7 +185,7 @@ export class ProjectRenderer {
     return { handle, u };
   }
 
-  texture() {
+  texture(color = [255, 255, 255, 255]) {
     const gl = this.gl;
     gl.activeTexture(gl.TEXTURE0);
     const texture = gl.createTexture();
@@ -174,7 +194,7 @@ export class ProjectRenderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(color));
     return texture;
   }
 
@@ -203,12 +223,22 @@ export class ProjectRenderer {
     gl.activeTexture(gl.TEXTURE1);
     for (const layer of layers) {
       if (!layer.stroke.length) continue;
+      const segments = layer.stroke.slice(1).map((b, index) => {
+        const a = layer.stroke[index], dx = (b.x - a.x) * (16 / 9), dy = b.y - a.y, length = Math.hypot(dx, dy);
+        return { x: a.x * (16 / 9), y: a.y, dx: dx / length, dy: dy / length, length };
+      });
+      const total = segments.reduce((sum, segment) => sum + segment.length, 0);
+      let distance = 0;
+      const packed = new Float32Array(segments.flatMap(({ x, y, dx, dy, length }) => {
+        const row = [x, y, dx, dy, distance / total, length / total, length, 0];
+        distance += length;
+        return row;
+      }));
       const texture = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG32F, layer.stroke.length, 1, 0,
-        gl.RG, gl.FLOAT, new Float32Array(layer.stroke.flatMap(point => [point.x, point.y])));
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, segments.length * 2, 1, 0, gl.RGBA, gl.FLOAT, packed);
       this.strokes.set(layer.id, texture);
     }
   }
@@ -296,14 +326,17 @@ export class ProjectRenderer {
 
   drawLayer(layer, textureFor, maskKey) {
     const gl = this.gl, { handle, u } = this.layerPass;
-    const texture = layer.assetID ? textureFor(layer.assetID) : null;
-    if (layer.assetID && !texture) return;
+    const media = layer.assetID ? textureFor(layer.assetID) : null;
+    if (layer.assetID && !media) return;
     gl.useProgram(handle);
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, texture || this.white);
+    gl.bindTexture(gl.TEXTURE_2D, media?.first ?? this.white);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.strokes.get(layer.id) || this.white);
-    gl.uniform1i(u.useImage, !!texture);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, media?.second ?? this.white);
+    gl.uniform1f(u.incomingWeight, media?.weight ?? 0);
+    gl.uniform1i(u.useImage, !!media);
     gl.uniform2fv(u.corners, layer.output.flatMap(point => [point.x, point.y]));
     gl.uniformMatrix3fv(u.worldToLocal, false, columnMajor(layer.outputInverse));
     gl.uniformMatrix3fv(u.localToSource, false, columnMajor(layer.source));

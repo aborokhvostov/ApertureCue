@@ -23,6 +23,9 @@ private struct Request: Decodable {
     var groupID: UUID?
     var camera: Camera3D?
     var lighting: OBJLighting?
+    var montage: MediaMontage?
+    var montageID: UUID?
+    var time: Double?
 }
 
 private struct DesktopDocument: Encodable {
@@ -85,6 +88,7 @@ private struct DesktopDocument: Encodable {
         self.project = project
         try ProjectStore.validate(project)
         let assets = Dictionary(uniqueKeysWithValues: project.assets.map { ($0.id, $0) })
+        let montages = Dictionary(uniqueKeysWithValues: project.montages.map { ($0.id, $0) })
         let indexedGroups = Dictionary(uniqueKeysWithValues: project.groups.map { ($0.id, $0) })
         groups = try Dictionary(uniqueKeysWithValues: project.groups.filter(\.composites).map { group in
             let inverse = try GroupEngine.worldTransform(for: group.id, groups: project.groups).inverse()
@@ -95,7 +99,7 @@ private struct DesktopDocument: Encodable {
         liveOBJ = try project.liveOBJScene.map(DesktopOBJ.init)
         let resolved = try GroupEngine.resolveForComposition(surfaces: project.surfaces, groups: project.groups)
         layers = try resolved.map { surface in
-            let unsupported = Self.unsupported(surface, assets: assets)
+            let unsupported = Self.unsupported(surface, assets: assets, montages: montages)
             let shape = surface.shape
             let stroke = shape.isStroke ? try StrokeGeometry.samples(surface: surface) : []
             var ancestry: [UUID] = []
@@ -150,12 +154,16 @@ private struct DesktopDocument: Encodable {
         presentationIssues = issues
     }
 
-    private static func unsupported(_ layer: Surface, assets: [UUID: MediaAsset]) -> String? {
+    private static func unsupported(_ layer: Surface, assets: [UUID: MediaAsset], montages: [UUID: MediaMontage]) -> String? {
         if !layer.mesh.isEmpty || !layer.inputMesh.isEmpty || layer.bezierWarp != nil || layer.inputWarp != nil { return "Mesh warp" }
         if layer.materialID != nil || layer.effects != .init() { return "Material or color effect" }
         if layer.feedbackOutputID != nil { return "Output feedback" }
         guard let id = layer.mediaID else { return nil }
-        guard let asset = assets[id] else { return "Montage source" }
+        if let montage = montages[id] {
+            return montage.clips.contains { assets[$0.assetID]?.audioRouting != nil && ($0.audioEnabled == true || assets[$0.assetID]?.kind == "audio") }
+                ? "Custom montage audio routing" : nil
+        }
+        guard let asset = assets[id] else { return "Missing source" }
         guard ["image", "video", "sequence", "audio"].contains(asset.kind) else { return "Live media source" }
         if let playback = asset.playback, ![MediaPlaybackMode.once, .loop].contains(playback.mode) || playback.rate <= 0 {
             return "Source playback mode"
@@ -229,6 +237,47 @@ private func path(_ request: Request) throws -> URL {
     return URL(fileURLWithPath: value).standardizedFileURL
 }
 
+private func localAsset(_ url: URL) throws -> MediaAsset {
+    guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+        throw ProjectError.invalid("select a local media file")
+    }
+    let kind: String
+    switch url.pathExtension.lowercased() {
+    case "png", "jpg", "jpeg", "bmp", "webp": kind = "image"
+    case "webm", "mp4", "mov", "m4v": kind = "video"
+    case "wav", "mp3", "ogg", "flac", "m4a": kind = "audio"
+    default: throw ProjectError.invalid("unsupported local media extension")
+    }
+    return MediaAsset(name: url.lastPathComponent, path: url.path, kind: kind)
+}
+
+private struct DesktopMontageSample: Encodable {
+    struct Leg: Encodable {
+        let id: UUID
+        let time: Double
+        let weight: Double
+        let clipCycle: Int
+
+        init(_ leg: MontageLeg) {
+            id = leg.clip.id
+            time = leg.sourceTime
+            weight = leg.weight
+            clipCycle = leg.clipCycle
+        }
+    }
+    let visual: [Leg]
+    let audio: [Leg]
+
+    init(_ request: Request) throws {
+        guard let project = request.project, let id = request.montageID, let time = request.time,
+              let sample = try MontageProgram(montages: project.montages, assets: project.assets).sample(id: id, time: time) else {
+            throw ProjectError.invalid("choose an existing montage and sample time")
+        }
+        visual = sample.visual.map(Leg.init)
+        audio = sample.audio.map(Leg.init)
+    }
+}
+
 private func desktop(_ request: Request) throws -> DesktopDocument {
     if request.action == "new" {
         return try DesktopDocument(Project(name: "Untitled", surfaces: [Surface(name: "Surface 1")],
@@ -284,6 +333,30 @@ private func desktop(_ request: Request) throws -> DesktopDocument {
         project.liveOBJScene = nil
         return try DesktopDocument(project)
     }
+    if request.action == "importMontageAsset" {
+        project.assets.append(try localAsset(path(request)))
+        return try DesktopDocument(project)
+    }
+    if request.action == "saveMontage" {
+        guard let montage = request.montage, !montage.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw ProjectError.invalid("enter a name and timing for the montage")
+        }
+        if let index = project.montages.firstIndex(where: { $0.id == montage.id }) { project.montages[index] = montage }
+        else { project.montages.append(montage) }
+        return try DesktopDocument(project)
+    }
+    if request.action == "removeMontage" {
+        guard let index = project.montages.firstIndex(where: { $0.id == request.montageID }) else {
+            throw ProjectError.invalid("choose a montage to remove")
+        }
+        let id = project.montages[index].id
+        guard !(project.surfaces + project.cues.flatMap(\.surfaces)).contains(where: { $0.mediaID == id }),
+              project.liveOBJScene?.mediaID != id else {
+            throw ProjectError.invalid("remove the montage from surfaces, scenes and the 3D model first")
+        }
+        project.montages.remove(at: index)
+        return try DesktopDocument(project)
+    }
     if request.action == "saveMask" || request.action == "removeMask" {
         func update(_ masks: inout [CompositionMask]) throws {
             if let mask = request.mask, request.action == "saveMask" {
@@ -328,22 +401,11 @@ private func desktop(_ request: Request) throws -> DesktopDocument {
         if request.clearOutput == true { project.surfaces[index].outputID = nil }
         else if let output = request.outputID { project.surfaces[index].outputID = output }
     case "import":
-        let url = try path(request)
-        let values = try url.resourceValues(forKeys: [.isRegularFileKey])
-        guard values.isRegularFile == true else { throw ProjectError.invalid("select a local media file") }
-        let format = url.pathExtension.lowercased()
-        let kind: String
-        switch format {
-        case "png", "jpg", "jpeg", "bmp", "webp": kind = "image"
-        case "webm", "mp4", "mov", "m4v": kind = "video"
-        case "wav", "mp3", "ogg", "flac", "m4a": kind = "audio"
-        default: throw ProjectError.invalid("unsupported local media extension")
-        }
-        let asset = MediaAsset(name: url.lastPathComponent, path: url.path, kind: kind)
+        let asset = try localAsset(path(request))
         project.assets.append(asset)
         project.surfaces[index].mediaID = asset.id
         project.surfaces[index].feedbackOutputID = nil
-        if kind == "audio" { project.surfaces[index].opacity = 0 }
+        if asset.kind == "audio" { project.surfaces[index].opacity = 0 }
     case "source":
         project.surfaces[index].mediaID = request.assetID
         project.surfaces[index].feedbackOutputID = nil
@@ -358,7 +420,12 @@ do {
     let request = try JSONDecoder().decode(Request.self, from: frame)
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys]
-    let data = try request.action == "show" ? encoder.encode(Show(folder: path(request))) : encoder.encode(desktop(request))
+    let data: Data
+    switch request.action {
+    case "show": data = try encoder.encode(Show(folder: path(request)))
+    case "sampleMontage": data = try encoder.encode(DesktopMontageSample(request))
+    default: data = try encoder.encode(desktop(request))
+    }
     try FileHandle.standardOutput.write(contentsOf: data)
 } catch {
     let message = error.localizedDescription + "\n"

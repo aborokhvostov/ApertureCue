@@ -27,6 +27,12 @@ test('asset URL streams data and retires with the document', async () => {
     assert.equal(result.status, 206);
     assert.equal(result.headers.get('content-range'), 'bytes 2-4/10');
     assert.equal(await result.text(), '234');
+    const large = Buffer.alloc(150_000);
+    for (let i = 0; i < large.length; i++) large[i] = i % 251;
+    await writeFile(file, large);
+    const multiChunk = await registry.serve(new Request('https://fixture.invalid/', { headers: { Range: 'bytes=18000-139999' } }), path);
+    assert.equal(multiChunk.status, 206);
+    assert.deepEqual(Buffer.from(await multiChunk.arrayBuffer()), large.subarray(18000, 140000));
     registry.begin(); registry.finish();
     assert.equal((await registry.serve(new Request('https://fixture.invalid/'), path)).status, 404);
   } finally { await rm(dir, { recursive: true, force: true }); }

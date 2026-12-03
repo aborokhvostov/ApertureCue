@@ -2,6 +2,9 @@ import { ProjectRenderer } from './renderer.mjs';
 import { readDMX, dmxAt, readVectors, drawTracks } from './tracks.mjs';
 import { installMaskPanel } from './mask-panel.mjs';
 import { installOBJPanel } from './obj-panel.mjs';
+import { installMontagePanel } from './montage-panel.mjs';
+import { prepareMontages, sampleMontage } from './montage-sampler.mjs';
+import { MontageAudio } from './montage-audio.mjs';
 
 const $ = id => document.getElementById(id);
 const canvas = $('preview'), overlay = $('handles'), stroke = overlay.getContext('2d'), movie = $('movie');
@@ -9,10 +12,13 @@ const unit = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
 const identity = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 const kinds = [['quad', 'Quad'], ['triangle', 'Triangle'], ['ellipse', 'Ellipse'], ['line', 'Line'], ['bezier', 'Bézier']];
 const sources = new Map();
+const clips = new Map();
+let montagePlans = new Map(), montageFrames = new Map();
 let state, renderer, selected, output, display, input = false, drag, dirtyRender = true;
 let isPlaying = false, paused = 0, startTime = 0, showKey, lightTrack, vectorTrack;
 let showGeneration = 0, showFrame = -1, busy = false;
 let graphicsLost = false;
+const montageAudio = new MontageAudio(track, message => status(message, true));
 
 function status(message, failed = false) {
   $('status').textContent = message;
@@ -63,7 +69,13 @@ function resize() {
 function apply(next) {
   if (!next) return;
   const geometryChanged = next.layers !== state?.layers;
+  if (next.generation !== state?.generation) {
+    clearMedia();
+    togglePlay(false);
+    paused = 0;
+  }
   state = next;
+  montagePlans = prepareMontages(state.montages, state.sources);
   if (!state.layers.some(layer => layer.id === selected)) selected = state.layers.at(-1)?.id;
   if (!state.outputs.some(item => item.id === output)) output = state.outputs[0]?.id;
   if (!state.displays.some(item => item.id === display)) display = (state.displays.find(item => item.primary) ?? state.displays[0])?.id;
@@ -110,7 +122,8 @@ function refreshSelection() {
     $('color').value = `#${layer.color.map(value => Math.round(Math.max(0, Math.min(1, value)) * 255).toString(16).padStart(2, '0')).join('')}`;
     $('generator').value = layer.generator;
     $('generator').disabled = !!layer.assetID;
-    options($('source'), [['', 'Generator'], ...state.sources.filter(source => source.url).map(source => [source.id, source.name])], layer.assetID ?? '');
+    options($('source'), [['', 'Generator'], ...state.sources.filter(source => source.url).map(source => [source.id, source.name]),
+      ...state.montages.map(montage => [montage.id, `Montage · ${montage.name}`])], layer.assetID ?? '');
     options($('route'), [['', 'All outputs'], ...state.outputs.map(item => [item.id, item.name])], layer.outputID ?? '');
     $('cage-label').textContent = input ? 'Input corners' : 'Output corners';
     $('corners').replaceChildren(...geometry().map((point, index) => {
@@ -171,8 +184,8 @@ function position(source, now, duration) {
   return { at: low + (loop ? distance % span : Math.min(distance, Math.max(0, span - 0.001))), rate, ended: !loop && distance >= span };
 }
 
-function acquire(source) {
-  let entry = sources.get(source.id);
+function acquire(source, pool = sources, key = source.id) {
+  let entry = pool.get(key);
   if (entry?.url === source.url) return entry;
   if (entry) retire(entry);
   const isPicture = ['image', 'sequence'].includes(source.kind);
@@ -188,7 +201,7 @@ function acquire(source) {
   });
   if (!isPicture) { element.preload = 'auto'; element.playsInline = true; }
   if (!source.sequence) element.src = source.url;
-  sources.set(source.id, entry);
+  pool.set(key, entry);
   return entry;
 }
 
@@ -197,6 +210,15 @@ function retire(entry) {
   entry.element.removeAttribute('src');
   if (!entry.isPicture) entry.element.load();
   if (entry.texture) renderer.forget(entry.texture);
+}
+
+function clearMedia() {
+  for (const pool of [sources, clips]) {
+    for (const entry of pool.values()) retire(entry);
+    pool.clear();
+  }
+  montageFrames.clear();
+  montageAudio.clear();
 }
 
 function updateMedia(now, layerIDs) {
@@ -241,6 +263,84 @@ function updateMedia(now, layerIDs) {
   return longest;
 }
 
+function updateClip(leg, active, audible, preload) {
+  const { clip, at, cycle, audioEnd, weight } = leg;
+  const source = clip.asset;
+  if (!source.url) return null;
+  active.add(clip.id);
+  const entry = acquire(source, clips, clip.id), element = entry.element;
+  if (entry.isPicture) {
+    if (!entry.uploaded && element.complete && element.naturalWidth) upload(entry, 0);
+    return entry.uploaded ? entry.texture : null;
+  }
+  element.muted = !audible;
+  element.volume = Math.max(0, Math.min(1, source.volume * weight));
+  if (!Number.isFinite(element.duration) || element.duration <= 0 || at > element.duration + 0.01) {
+    element.pause();
+    return null;
+  }
+  const safeTime = Math.max(0, Math.min(at, element.duration - 0.0001));
+  const shouldPlay = !preload && isPlaying && clip.rate > 0 && (source.kind !== 'audio' || (audible && at < audioEnd));
+  if (clip.rate > 0 && element.playbackRate !== clip.rate) element.playbackRate = clip.rate;
+  // Seeking during metadata-only startup can prevent Chromium from ever
+  // delivering the first decoded sample. Start buffering before syncing.
+  if (element.readyState >= 2 && !entry.starting && !element.seeking &&
+      (entry.cycle !== cycle || Math.abs(element.currentTime - safeTime) > (shouldPlay ? 0.12 : 0.008))) {
+    entry.cycle = cycle;
+    if (Math.abs(element.currentTime - safeTime) > 0.001) element.currentTime = safeTime;
+  }
+  if (shouldPlay && element.paused && !element.seeking && !entry.starting) {
+    entry.starting = true;
+    element.play().catch(() => {}).finally(() => { entry.starting = false; });
+  } else if (!shouldPlay && !element.paused) element.pause();
+  if (entry.texture && !element.seeking && element.readyState >= 2 && entry.last !== element.currentTime) upload(entry, element.currentTime);
+  return entry.uploaded ? entry.texture : null;
+}
+
+function updateMontages(now, needed, mute) {
+  const active = new Set(), frames = new Map();
+  const sound = [];
+  let longest = 0;
+  for (const id of needed) {
+    const plan = montagePlans.get(id);
+    if (!plan) continue;
+    longest = Math.max(longest, plan.duration);
+    const { visual, audio, preload } = sampleMontage(plan, now);
+    const audible = new Set(mute ? [] : audio.map(leg => leg.clip.id));
+    const textures = visual.map(leg => updateClip(leg, active, audible.has(leg.clip.id), false));
+    if (!mute) sound.push(...audio.filter(leg => leg.clip.asset.kind === 'audio'));
+    if (preload) updateClip(preload, active, false, true);
+    const blank = plan.gapMode === 'black' ? renderer.black : renderer.transparent;
+    const frame = { first: textures[0] ?? blank, second: visual.length > 1 ? textures[1] ?? blank : null, weight: visual[1]?.weight ?? 0 };
+    const old = montageFrames.get(id);
+    if (old?.first !== frame.first || old?.second !== frame.second || old?.weight !== frame.weight) dirtyRender = true;
+    frames.set(id, frame);
+  }
+  for (const [id, entry] of clips) {
+    if (active.has(id)) continue;
+    retire(entry); clips.delete(id);
+  }
+  if (frames.size !== montageFrames.size) dirtyRender = true;
+  montageFrames = frames;
+  if (!isPlaying) montageAudio.update(sound, false);
+  return longest;
+}
+
+function advanceMontageAudio() {
+  if (!isPlaying || !state || state.show || graphicsLost) return;
+  if (input && !state.presenting) { montageAudio.update([], false); return; }
+  const ids = new Set(state.layers.filter(layer => layer.enabled && !layer.unsupported && (!layer.outputID || layer.outputID === output))
+    .map(layer => layer.assetID));
+  const model = state.liveOBJ?.scene;
+  if (model?.mediaID && (!model.outputID || model.outputID === output)) ids.add(model.mediaID);
+  const now = time(), legs = [];
+  for (const id of ids) {
+    const plan = montagePlans.get(id);
+    if (plan) legs.push(...sampleMontage(plan, now).audio.filter(leg => leg.clip.asset.kind === 'audio'));
+  }
+  montageAudio.update(legs, true);
+}
+
 function upload(entry, time) {
   entry.last = time;
   const width = entry.element.videoWidth || entry.element.naturalWidth;
@@ -267,7 +367,7 @@ function draw() {
     const needed = new Set(layers.filter(layer => layer.enabled && !layer.unsupported).map(layer => layer.assetID).filter(Boolean));
     const model = state.liveOBJ?.scene;
     if (model?.mediaID && (!input || state.presenting) && (!model.outputID || model.outputID === output)) needed.add(model.mediaID);
-    const position = time(), longest = updateMedia(position, needed);
+    const position = time(), longest = Math.max(updateMedia(position, needed), updateMontages(position, needed, input && !state.presenting));
     const transportDuration = Math.max(10, longest);
     if (Number($('time').max) !== transportDuration) $('time').max = transportDuration;
     $('time').value = Math.min(position, transportDuration);
@@ -275,7 +375,7 @@ function draw() {
     $('clock').textContent = `${Math.floor(position / 60)}:${seconds.toFixed(3).padStart(6, '0')}`;
     if (dirtyRender) {
       try {
-        renderer.draw(layers, id => sources.get(id)?.uploaded ? sources.get(id).texture : null,
+        renderer.draw(layers, id => montageFrames.get(id) ?? (sources.get(id)?.uploaded ? { first: sources.get(id).texture } : null),
           state.groups, input && !state.presenting, output);
       } catch (error) { status(error.message, true); }
       dirtyRender = false;
@@ -302,8 +402,7 @@ function applyShow(show) {
   showFrame = -1;
   $('simulation').hidden = true;
   if (!show) { movie.removeAttribute('src'); movie.load(); return; }
-  for (const entry of sources.values()) retire(entry);
-  sources.clear();
+  clearMedia();
   togglePlay(false);
   $('show-name').textContent = show.name;
   movie.src = show.url;
@@ -336,6 +435,8 @@ function togglePlay(next) {
   isPlaying = next;
   if (next && paused >= Number($('time').max)) paused = 0;
   startTime = performance.now();
+  if (next && montagePlans.size) montageAudio.resume();
+  if (!next) montageAudio.update([], false);
   $('play').textContent = next ? 'Pause' : 'Play';
 }
 
@@ -351,8 +452,7 @@ try {
   canvas.addEventListener('webglcontextlost', event => {
     event.preventDefault();
     graphicsLost = true;
-    for (const entry of sources.values()) retire(entry);
-    sources.clear();
+    clearMedia();
     status('The graphics context was lost. Waiting for it to recover.', true);
   });
   canvas.addEventListener('webglcontextrestored', () => {
@@ -367,6 +467,7 @@ try {
   options($('new-shape'), kinds, 'quad');
   installMaskPanel({ state: () => state, selected: () => selected, request });
   installOBJPanel({ state: () => state, output: () => output, request });
+  installMontagePanel({ state: () => state, selected: () => selected, request });
   options($('generator'), [['checker', 'Checker'], ['gradient', 'Gradient'], ['solid', 'Solid'], ['grid', 'Grid']], 'checker');
   for (const [button, action] of Object.entries({ open: 'open', save: 'save', 'open-show': 'openShow', 'close-show': 'closeShow',
     undo: 'undo', redo: 'redo', 'add-output': 'addOutput' })) $(button).addEventListener('click', () => request(action));
@@ -427,5 +528,6 @@ try {
   new ResizeObserver(resize).observe($('stage'));
   aperture.onState(apply);
   await request('state');
+  setInterval(advanceMontageAudio, 20);
   requestAnimationFrame(draw);
 } catch (error) { status(error.message, true); }

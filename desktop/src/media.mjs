@@ -1,7 +1,6 @@
 import { open, realpath, lstat } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { extname, join } from 'node:path';
-import { Readable } from 'node:stream';
 
 const types = new Map(Object.entries({
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.bmp': 'image/bmp', '.webp': 'image/webp',
@@ -24,6 +23,30 @@ export function byteRange(value, size) {
   const end = match[2] ? Math.min(Number(match[2]), size - 1) : size - 1;
   if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start > end || start >= size) return null;
   return { start, end, partial: true };
+}
+
+function streamFile(handle, start, end) {
+  let offset = start;
+  const close = () => handle.close().catch(() => {});
+  return new ReadableStream({
+    async pull(controller) {
+      try {
+        const buffer = new Uint8Array(Math.min(32 * 1024, end - offset + 1));
+        const { bytesRead } = await handle.read(buffer, 0, buffer.length, offset);
+        if (!bytesRead) throw new Error('The local file changed during playback.');
+        controller.enqueue(buffer.subarray(0, bytesRead));
+        offset += bytesRead;
+        if (offset > end) {
+          controller.close();
+          await close();
+        }
+      } catch (error) {
+        await close();
+        controller.error(error);
+      }
+    },
+    cancel: close
+  });
 }
 
 export class MediaRegistry {
@@ -87,9 +110,9 @@ export class MediaRegistry {
       if (range.partial) headers['Content-Range'] = `bytes ${range.start}-${range.end}/${stats.size}`;
       const status = range.partial ? 206 : 200;
       if (request.method === 'HEAD' || stats.size === 0) return new Response(null, { status, headers });
-      const stream = handle.createReadStream({ start: range.start, end: range.end, autoClose: true });
+      const stream = streamFile(handle, range.start, range.end);
       handle = undefined; // The stream owns the descriptor until close or cancellation.
-      return new Response(Readable.toWeb(stream), { status, headers });
+      return new Response(stream, { status, headers });
     } catch {
       return new Response(null, { status: 404 });
     } finally {
