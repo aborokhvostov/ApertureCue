@@ -5,7 +5,7 @@
 [Setup]
 AppId={{0C438430-B94A-40EA-AE61-CE9A746173BD}
 AppName=ApertureCue
-AppVersion=0.1.0-preview.3
+AppVersion=0.1.0-preview.4
 AppPublisher=ApertureCue contributors
 AppPublisherURL=https://github.com/aborokhvostov/ApertureCue
 DefaultDirName={localappdata}\Programs\ApertureCue

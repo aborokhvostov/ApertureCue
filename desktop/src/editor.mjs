@@ -239,9 +239,11 @@ function acquire(source, pool = sources, key = source.id) {
   });
   if (!isPicture) { element.preload = 'auto'; element.playsInline = true; }
   if (source.kind === 'video') {
+    entry.lastVideoNotification = performance.now();
     function observeFrame() {
       entry.videoCallback = element.requestVideoFrameCallback(() => {
         entry.videoDirty = true;
+        entry.lastVideoNotification = performance.now();
         observeFrame();
       });
     }
@@ -404,8 +406,15 @@ function upload(entry, time) {
 
 function uploadVideo(entry) {
   const video = entry.element;
-  if (!entry.videoDirty || video.seeking || video.readyState < 2) return;
+  if (video.seeking || video.readyState < 2) return;
+  if (!entry.videoDirty) {
+    // Off-DOM video can advance under a software compositor without frame callbacks.
+    const now = performance.now();
+    if (video.paused || now - entry.lastVideoNotification < 200 || now - (entry.lastUploadHost ?? 0) < 1000 / 30 ||
+        entry.last === video.currentTime) return;
+  }
   entry.videoDirty = false;
+  entry.lastUploadHost = performance.now();
   upload(entry, video.currentTime);
 }
 

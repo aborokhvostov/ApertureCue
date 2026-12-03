@@ -14,7 +14,7 @@ chmod 4755 "$staging/opt/aperturecue/chrome-sandbox"
 ln -s /opt/aperturecue/ApertureCue "$staging/usr/bin/aperturecue"
 cat > "$staging/DEBIAN/control" <<'EOF'
 Package: aperturecue
-Version: 0.1.0~stage10.preview3
+Version: 0.1.0~stage10.preview4
 Architecture: amd64
 Maintainer: ApertureCue contributors
 Section: video

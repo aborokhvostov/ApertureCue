@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
@@ -94,11 +94,37 @@ export async function verifyShowExport({ directory, call, openProject, send, js,
   const offsetMs = Math.round((switchTime - 0.7) * 1000);
   assert.ok(Number.isFinite(offsetMs) && Math.abs(offsetMs) <= 30, `Decoded A/V cue offset was ${offsetMs}ms`);
   const before = await readFile(destination);
-  const cancelled = startExport(destination, { ...options, duration: 8 }, state => { if (state.completed === 1) cancelled.cancel(); });
+  const cancelled = startExport(destination, { ...options, duration: 8 }, state => { if (state.completed === 12) cancelled.cancel(); });
   await assert.rejects(cancelled.done, /cancelled/i);
   assert.deepEqual(await readFile(destination), before);
   assert.equal((await readdir(root)).some(name => name.startsWith('.aperturecue-export-')), false);
   console.log(`PASS ${process.platform}: offline H.264/AAC MP4, 24 frames, decoded A/V cue offset ${offsetMs}ms and atomic cancel`);
+
+  const incoming = join(root, 'Original 660.wav'), moved = join(root, 'Original 660 held.wav');
+  await rename(incoming, moved);
+  let rendered = 0;
+  try {
+    const missing = startExport(destination, options, state => { rendered = Math.max(rendered, state.completed); });
+    await assert.rejects(missing.done, /No such file|not found/i);
+    assert.ok(rendered >= 12, 'The missing asset was not exercised during an active export');
+    assert.deepEqual(await readFile(destination), before);
+    assert.equal((await readdir(root)).some(name => name.startsWith('.aperturecue-export-')), false);
+  } finally { await rename(moved, incoming); }
+  console.log(`PASS ${process.platform}: missing incoming media after ${rendered} frames preserves the existing MP4`);
+
+  const disk = process.env.APERTURECUE_TEST_EXPORT_DISK;
+  if (disk) {
+    const folder = await mkdtemp(join(disk, 'aperturecue-'));
+    try {
+      const existing = join(folder, 'Original previous result.mp4');
+      await writeFile(existing, before);
+      const exhausted = startExport(existing, { ...options, duration: 8 }, () => {});
+      await assert.rejects(exhausted.done, /ENOSPC|no space left/i);
+      assert.deepEqual(await readFile(existing), before);
+      assert.deepEqual(await readdir(folder), ['Original previous result.mp4']);
+    } finally { await rm(folder, { recursive: true, force: true }); }
+    console.log(`PASS ${process.platform}: full filesystem cancels encoding, preserves the previous MP4 and removes staging`);
+  }
 }
 
 export async function verifyMontageExport({ destination, outputID, startExport }) {

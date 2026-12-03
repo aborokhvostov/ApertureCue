@@ -121,6 +121,8 @@ export async function verifyLiveShow({ directory, call, openProject, send, js, u
       reportedFrames: video.totalVideoFrames - baseline.videos[i].totalVideoFrames,
       reportedDrops: video.droppedVideoFrames - baseline.videos[i].droppedVideoFrames,
       sourceClockPeakMs: Math.round(video.timingError * 1000) }));
+    assert.ok(videos.every(video => video.uploads >= Math.min(seconds * 8, Math.floor((video.reportedFrames - video.reportedDrops) / 2))),
+      `Videos advanced their clocks with too few texture updates: ${JSON.stringify(videos)}`);
     console.log(`PASS ${process.platform}: ${seconds}s live 1920x1080 show ` + JSON.stringify({ draws: previous.draws,
       fades: previous.fades, wraps: previous.wraps, peakDrawGapMs: Math.round(previous.longestGap), videos,
       rssChangeMiB: Number(memoryChange.toFixed(1)), peakRssMiB: Number((Math.max(...memory) / 1024).toFixed(1)) }));
