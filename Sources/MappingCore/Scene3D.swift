@@ -254,6 +254,25 @@ public struct Camera3D:Codable,Equatable,Sendable {
         let tangent=tan(verticalFOV*Double.pi/360)
         return ProjectedPoint(x:0.5+relative.dot(right)/(2*depth*tangent*aspect),y:0.5-relative.dot(vertical)/(2*depth*tangent),depth:depth)
     }
+
+    /// Column-major transform for vertices relative to `origin`, with WebGL's
+    /// [-w, w] near/far clip range and positive camera-space distance as w.
+    public func webGLClipTransform(relativeTo origin: Point3) throws -> [Double] {
+        try validate()
+        let forward = try (target - position).normalized()
+        let right = try forward.cross(up).normalized()
+        let vertical = right.cross(forward)
+        let eye = position - origin
+        let sy = 1 / tan(verticalFOV * .pi / 360), sx = sy / aspect
+        let depth = (far + near) / (far - near)
+        let offset = 2 * near * far / (far - near)
+        let matrix = [right.x * sx, vertical.x * sy, forward.x * depth, forward.x,
+                      right.y * sx, vertical.y * sy, forward.y * depth, forward.y,
+                      right.z * sx, vertical.z * sy, forward.z * depth, forward.z,
+                      -eye.dot(right) * sx, -eye.dot(vertical) * sy, -eye.dot(forward) * depth - offset, -eye.dot(forward)]
+        guard matrix.allSatisfy({ Float($0).isFinite }) else { throw Scene3DError.invalid("camera clip transform exceeds the WebGL range") }
+        return matrix
+    }
 }
 
 extension OBJMesh {

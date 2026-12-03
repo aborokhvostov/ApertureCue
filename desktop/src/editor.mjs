@@ -1,6 +1,7 @@
 import { ProjectRenderer } from './renderer.mjs';
 import { readDMX, dmxAt, readVectors, drawTracks } from './tracks.mjs';
 import { installMaskPanel } from './mask-panel.mjs';
+import { installOBJPanel } from './obj-panel.mjs';
 
 const $ = id => document.getElementById(id);
 const canvas = $('preview'), overlay = $('handles'), stroke = overlay.getContext('2d'), movie = $('movie');
@@ -74,7 +75,7 @@ function apply(next) {
   $('present').disabled = display == null || (!state.show && !output);
   options($('display'), state.displays.map(item => [item.id, `${item.name} · ${item.width}×${item.height}`]), display);
   options($('output'), state.outputs.map(item => [item.id, item.name]), output);
-  if (geometryChanged && !graphicsLost) renderer.prepare(state.layers, state.groups, state.globalMasks);
+  if (geometryChanged && !graphicsLost) renderer.prepare(state.layers, state.groups, state.globalMasks, state.liveOBJ);
   $('editor').hidden = !!state.show;
   $('show').hidden = !state.show;
   applyShow(state.show);
@@ -264,6 +265,8 @@ function draw() {
   if (state && !state.show && !graphicsLost) {
     const layers = editableView(state.layers.filter(layer => !layer.outputID || layer.outputID === output));
     const needed = new Set(layers.filter(layer => layer.enabled && !layer.unsupported).map(layer => layer.assetID).filter(Boolean));
+    const model = state.liveOBJ?.scene;
+    if (model?.mediaID && (!input || state.presenting) && (!model.outputID || model.outputID === output)) needed.add(model.mediaID);
     const position = time(), longest = updateMedia(position, needed);
     const transportDuration = Math.max(10, longest);
     if (Number($('time').max) !== transportDuration) $('time').max = transportDuration;
@@ -273,7 +276,7 @@ function draw() {
     if (dirtyRender) {
       try {
         renderer.draw(layers, id => sources.get(id)?.uploaded ? sources.get(id).texture : null,
-          state.groups, input && !state.presenting);
+          state.groups, input && !state.presenting, output);
       } catch (error) { status(error.message, true); }
       dirtyRender = false;
     }
@@ -355,7 +358,7 @@ try {
   canvas.addEventListener('webglcontextrestored', () => {
     try {
       renderer = new ProjectRenderer(canvas);
-      if (state) renderer.prepare(state.layers, state.groups, state.globalMasks);
+      if (state) renderer.prepare(state.layers, state.groups, state.globalMasks, state.liveOBJ);
       graphicsLost = false;
       dirtyRender = true;
       status('Graphics preview restored.');
@@ -363,6 +366,7 @@ try {
   });
   options($('new-shape'), kinds, 'quad');
   installMaskPanel({ state: () => state, selected: () => selected, request });
+  installOBJPanel({ state: () => state, output: () => output, request });
   options($('generator'), [['checker', 'Checker'], ['gradient', 'Gradient'], ['solid', 'Solid'], ['grid', 'Grid']], 'checker');
   for (const [button, action] of Object.entries({ open: 'open', save: 'save', 'open-show': 'openShow', 'close-show': 'closeShow',
     undo: 'undo', redo: 'redo', 'add-output': 'addOutput' })) $(button).addEventListener('click', () => request(action));

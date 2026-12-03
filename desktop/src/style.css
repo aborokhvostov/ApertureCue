@@ -59,6 +59,8 @@ dialog textarea { width: 100%; resize: vertical; color: inherit; background: #14
 .mask-coordinate-label { align-items: start; }
 #mask-format { color: #b6c0c9; margin: 7px 0; }
 #mask-error { color: #fec29a; }
+#obj-error { color: #fec29a; }
+#obj-camera label, #obj-light-fields label { grid-template-columns: 90px repeat(var(--components, 1), minmax(0,1fr)); }
 .dialog-actions { justify-content: flex-end; margin-top: 14px; }
 #cage { padding-top: 13px; margin-top: 13px; border-top: 1px solid #343b42; }
 #corners { display: grid; gap: 5px; }

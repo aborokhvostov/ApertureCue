@@ -16,7 +16,8 @@ const executable = process.env.APERTURECUE_CORE || (app.isPackaged
   : resolve(root, '..', '.build', 'debug', `ApertureCueBridge${suffix}`));
 const files = new Map(Object.entries({
   '/index.html': 'text/html', '/style.css': 'text/css', '/editor.mjs': 'text/javascript',
-  '/renderer.mjs': 'text/javascript', '/tracks.mjs': 'text/javascript', '/mask-panel.mjs': 'text/javascript'
+  '/renderer.mjs': 'text/javascript', '/tracks.mjs': 'text/javascript', '/mask-panel.mjs': 'text/javascript',
+  '/obj-pass.mjs': 'text/javascript', '/gl-program.mjs': 'text/javascript', '/obj-panel.mjs': 'text/javascript'
 }));
 const undo = [], redo = [];
 let window, document, documentPath, baseline, openedShow, presentation;
@@ -29,7 +30,7 @@ function clean() { return !!document && JSON.stringify(document.project) === bas
 
 function current() {
   media.begin();
-  const { project, layers, groups, globalMasks, warnings, presentationIssues } = document;
+  const { project, layers, groups, globalMasks, liveOBJ, warnings, presentationIssues } = document;
   const maskScopes = [
     { kind: 'global', name: 'Entire output', masks: project.globalMasks },
     ...project.groups.map(({ id, name, masks }) => ({ kind: 'group', id, name, masks })),
@@ -51,7 +52,7 @@ function current() {
   const displays = screen.getAllDisplays().map(display => ({ id: display.id, name: display.label || `Display ${display.id}`,
     width: display.bounds.width, height: display.bounds.height, primary: display.id === screen.getPrimaryDisplay().id }));
   return { name: project.name, file: documentPath ? basename(documentPath) : null, outputs: project.outputs, layers,
-    sources, groups, globalMasks, maskScopes, warnings, presentationIssues, show, displays, presenting: !!presentation,
+    sources, groups, globalMasks, maskScopes, liveOBJ, warnings, presentationIssues, show, displays, presenting: !!presentation,
     dirty: !clean(), undo: undo.length > 0, redo: redo.length > 0 };
 }
 
@@ -133,6 +134,12 @@ async function command(action, values) {
     }
     case 'add': return edit(action, { shape: values.shape, outputID: values.outputID });
     case 'addOutput': return edit(action, {});
+    case 'importOBJ': {
+      const path = await pick({ title: 'Import a live OBJ model', properties: ['openFile'], filters: [{ name: 'Wavefront OBJ', extensions: ['obj'] }] });
+      return path ? edit(action, { path, outputID: values.outputID }) : current();
+    }
+    case 'configureOBJ': return edit(action, { camera: values.camera, lighting: values.lighting, assetID: values.assetID, outputID: values.outputID });
+    case 'removeOBJ': return edit(action, {});
     case 'saveMask': case 'removeMask':
       return edit(action, { maskScope: values.maskScope, surfaceID: values.surfaceID, groupID: values.groupID,
         maskID: values.maskID, mask: values.mask });

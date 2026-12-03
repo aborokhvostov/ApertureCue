@@ -21,6 +21,8 @@ private struct Request: Decodable {
     var maskID: UUID?
     var maskScope: String?
     var groupID: UUID?
+    var camera: Camera3D?
+    var lighting: OBJLighting?
 }
 
 private struct DesktopDocument: Encodable {
@@ -75,6 +77,7 @@ private struct DesktopDocument: Encodable {
     let layers: [Layer]
     let groups: [String: CompositeGroup]
     let globalMasks: [RenderMask]
+    let liveOBJ: DesktopOBJ?
     let warnings: [String]
     let presentationIssues: [String: String]
 
@@ -89,6 +92,7 @@ private struct DesktopDocument: Encodable {
                 blendMode: group.blendMode, masks: try RenderMask.scoped(group.masks)))
         })
         globalMasks = try RenderMask.scoped(project.globalMasks)
+        liveOBJ = try project.liveOBJScene.map(DesktopOBJ.init)
         let resolved = try GroupEngine.resolveForComposition(surfaces: project.surfaces, groups: project.groups)
         layers = try resolved.map { surface in
             let unsupported = Self.unsupported(surface, assets: assets)
@@ -120,7 +124,6 @@ private struct DesktopDocument: Encodable {
             warnings.append("Group color effects require the macOS compositor.")
         }
         if project.outputs.contains(where: { $0.edgeBlend != .init() }) { warnings.append("This project uses edge blending.") }
-        if project.liveOBJScene != nil { warnings.append("This project contains a live 3D model.") }
         if !project.timeline.isEmpty || !project.timelineSettings.markers.isEmpty {
             warnings.append("Parameter automation and timed scene recalls are preserved for the full editor. Play a baked show for those effects.")
         }
@@ -135,8 +138,6 @@ private struct DesktopDocument: Encodable {
                 reason = "This output uses group color effects."
             } else if output.edgeBlend != .init() {
                 reason = "This output uses edge blending."
-            } else if let model = project.liveOBJScene, model.outputID == nil || model.outputID == output.id {
-                reason = "This output contains a live 3D model."
             } else if !project.timeline.isEmpty || !project.timelineSettings.markers.isEmpty {
                 reason = "This project uses timed automation."
             } else if let layer = layers.first(where: { $0.enabled && $0.unsupported != nil && ($0.outputID == nil || $0.outputID == output.id) }) {
@@ -253,6 +254,34 @@ private func desktop(_ request: Request) throws -> DesktopDocument {
     }
     if request.action == "addOutput" {
         project.outputs.append(OutputConfig(name: "Output \(project.outputs.count + 1)"))
+        return try DesktopDocument(project)
+    }
+    if request.action == "importOBJ" {
+        let url = try path(request)
+        guard url.pathExtension.lowercased() == "obj", try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+            throw Scene3DError.invalid("choose a local .obj file")
+        }
+        let data = try boundedRead(FileHandle(forReadingFrom: url), limit: 16 * 1024 * 1024)
+        guard let source = String(data: data, encoding: .utf8) else { throw Scene3DError.invalid("OBJ must be UTF-8") }
+        let output = request.outputID.flatMap { id in project.outputs.first { $0.id == id } }
+        let aspect = output.map { Double($0.width) / Double($0.height) } ?? 16.0 / 9.0
+        project.liveOBJScene = try LiveOBJScene.framed(name: url.deletingPathExtension().lastPathComponent,
+            mesh: OBJMesh.parse(source), outputID: output?.id, aspect: aspect)
+        return try DesktopDocument(project)
+    }
+    if request.action == "configureOBJ" {
+        guard var model = project.liveOBJScene, let camera = request.camera, let lighting = request.lighting else {
+            throw Scene3DError.invalid("choose a model with complete camera and lighting settings")
+        }
+        model.camera = camera
+        model.lighting = lighting
+        model.mediaID = request.assetID
+        model.outputID = request.outputID
+        project.liveOBJScene = model
+        return try DesktopDocument(project)
+    }
+    if request.action == "removeOBJ" {
+        project.liveOBJScene = nil
         return try DesktopDocument(project)
     }
     if request.action == "saveMask" || request.action == "removeMask" {

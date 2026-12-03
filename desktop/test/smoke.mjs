@@ -168,6 +168,36 @@ export async function verifyDesktop({ window, call, openProject, show, send, cur
     await until(async () => (await rgb(0.58, 0.24))[2] >= 124, 'Undo did not restore the mask composition');
     console.log(`PASS ${process.platform}: layer, nested group and output masks, cubic hole, feather, legacy mask, dialog edit and persistence`);
 
+    const modelFile = join(dir, 'Depth test.obj');
+    await writeFile(modelFile, `v -1 -0.85 0.5\nv 1 -0.85 0.5\nv 0 1 0.5\n` +
+      `v -1.8 -1.4 0\nv 1.8 -1.4 0\nv 0 1.55 0\nvt 0.5 0.85\nvt 0.5 0.15\nvn 0 0 -1\nvn 0 0 1\n` +
+      `f 1/1/1 2/1/1 3/1/1\nf 4/2/2 5/2/2 6/2/2\n`);
+    const modelProject = structuredClone(reopened.project);
+    modelProject.surfaces[0].enabled = false;
+    modelProject.globalMasks = [mask(rectangle(0, 0, 0.7, 1), 'outputCanvas')];
+    const model = await call({ action: 'importOBJ', project: modelProject, path: modelFile, outputID: project.outputs[0].id });
+    const originalLighting = { enabled: true, direction: { x: 0, y: 0, z: 1 }, ambient: 0.25, diffuse: 0.75 };
+    const config = { action: 'configureOBJ', project: model.project, assetID: reopened.project.assets[0].id,
+      outputID: project.outputs[0].id, camera: { ...model.project.liveOBJScene.camera, position: { x: 0, y: 0, z: 3 },
+        target: { x: 0, y: 0, z: 0 }, near: 0.1, far: 20 }, lighting: originalLighting };
+    const lit = await call(config);
+    await assert.rejects(call({ ...config, camera: { ...config.camera, near: 0 } }), /camera.*range/i);
+    const sceneFile = join(dir, 'Original OBJ.aperturecue.json');
+    await call({ action: 'save', project: lit.project, path: sceneFile });
+    send(await openProject(sceneFile));
+    await until(async () => {
+      const [near, far, masked] = await Promise.all([rgb(0.5, 0.5), rgb(0.67, 0.64), rgb(0.72, 0.82)]);
+      return near[0] >= 60 && near[0] <= 68 && near[2] < 10 && color(far, 2) && masked.join(',') === '0,0,0';
+    }, 'OBJ clip, depth ordering, directional light, texture or global mask did not match');
+    await js(`(() => {
+      document.getElementById('open-obj').click();
+      document.getElementById('obj-lighting').checked = false;
+      document.getElementById('obj-save').click();
+    })()`);
+    await until(async () => current().dirty && color(await rgb(0.5, 0.5), 0), 'The OBJ inspector did not change lighting');
+    await js("document.getElementById('obj-close').click()");
+    console.log(`PASS ${process.platform}: imported and reopened live OBJ, depth beats face order, authored normals, texture, clipping, output mask and lighting controls`);
+
     const fixture = process.env.APERTURECUE_TEST_SHOW;
     if (fixture) {
       const clip = join(dir, 'Original show.mp4');
