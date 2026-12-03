@@ -282,7 +282,10 @@ export async function verifyDesktop({ window, call, openProject, show, send, cur
           }
         };
         const resume = AudioContext.prototype.resume;
-        AudioContext.prototype.resume = function() { window.montageContext = this; return resume.call(this); };
+        AudioContext.prototype.resume = function() {
+          window.montageContext = this;
+          return Promise.all([resume.call(this), new Promise(resolve => setTimeout(resolve, 500))]);
+        };
         const start = AudioBufferSourceNode.prototype.start;
         AudioBufferSourceNode.prototype.start = function(...arguments_) {
           const peak = Math.max(...this.buffer.getChannelData(0).subarray(0, 512));
@@ -297,6 +300,7 @@ export async function verifyDesktop({ window, call, openProject, show, send, cur
       await input.sendCommand('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...point });
       await input.sendCommand('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...point });
       input.detach();
+      assert.equal(await js("document.getElementById('play').textContent !== 'Starting…' || document.getElementById('clock').textContent === '0:00.000'"), true);
       try {
         await until(() => js(`(() => { const sound = window.montageSound;
           return sound?.channels === 2 && sound.peak > 0.12 && sound.context.currentTime - sound.started >= 0.08;
@@ -309,6 +313,20 @@ export async function verifyDesktop({ window, call, openProject, show, send, cur
         throw new Error(`${error.message} ${JSON.stringify(trace)}`);
       }
       await js("document.getElementById('play').click()");
+
+      const withMovie = (await call({ action: 'importMontageAsset', project: montageProject, path: join(fixture, 'video.mp4') })).project;
+      const movieTake = { ...second, assetID: withMovie.assets.at(-1).id, sourceIn: 0.5, sourceOut: 1 };
+      const movieMontage = { ...montage, clips: [first, movieTake, ...montage.clips.slice(2)] };
+      const mixed = await call({ action: 'saveMontage', project: withMovie, montage: movieMontage });
+      const mixedFile = join(dir, 'Original picture and movie.aperturecue.json');
+      await call({ action: 'save', project: mixed.project, path: mixedFile });
+      send(await openProject(mixedFile));
+      await until(async () => color(await rgb(0.5, 0.25), 0), 'The still clip did not appear before the video transition');
+      await scrub(0.6);
+      await until(async () => {
+        const [r, g, b] = await rgb(0.5, 0.25);
+        return r > 120 && r < 135 && b > 120 && b < 135 && g < 10;
+      }, 'The trimmed H.264 clip did not dissolve with the still frame', 15_000);
     }
     console.log(`PASS ${process.platform}: montage schedule matches MappingCore, clip dissolve, skip/black gaps, separate audio and editor settings`);
 
