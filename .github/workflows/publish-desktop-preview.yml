@@ -42,22 +42,16 @@ jobs:
             --name "ApertureCue-linux-x64-$PREVIEW_SOURCE" --name "ApertureCue-windows-x64-$PREVIEW_SOURCE"
           mv "$RUNNER_TEMP"/preview/artifacts/*/ApertureCue-* "$RUNNER_TEMP/preview/"
           python3 .github/scripts/verify-desktop-package.py "$RUNNER_TEMP/preview" "$PREVIEW_SOURCE" | tee "$RUNNER_TEMP/preview/SHA256SUMS.txt"
-      - name: Publish the verified preview
+      - name: Attach verified archives to the prepared preview draft
         shell: bash
         run: |
           set -euo pipefail
-          notes="$GITHUB_WORKSPACE/docs/verification/stage-10/preview-2-release-notes.md"
           cd "$RUNNER_TEMP/preview"
-          release=$(gh release create "$PREVIEW_TAG" --repo "$GITHUB_REPOSITORY" --target "$PREVIEW_SOURCE" \
-            --title 'ApertureCue Stage 10 Preview 2 · Windows and Linux' --notes-file "$notes" \
-            --draft --prerelease --latest=false ApertureCue-windows-x64.zip ApertureCue-linux-x64.tar.gz SHA256SUMS.txt)
-          release_id=$(gh api "repos/$GITHUB_REPOSITORY/releases" | jq -r --arg tag "$PREVIEW_TAG" '.[] | select(.tag_name == $tag and .draft) | .id')
+          release_id=$(gh api "repos/$GITHUB_REPOSITORY/releases" | jq -r --arg tag "$PREVIEW_TAG" --arg sha "$PREVIEW_SOURCE" \
+            '.[] | select(.tag_name == $tag and .draft and .prerelease and .target_commitish == $sha) | .id')
           test -n "$release_id"
+          gh release upload "$PREVIEW_TAG" --repo "$GITHUB_REPOSITORY" ApertureCue-windows-x64.zip ApertureCue-linux-x64.tar.gz SHA256SUMS.txt
           gh api "repos/$GITHUB_REPOSITORY/releases/$release_id/assets" --jq '.[] | [.digest, .name] | @tsv' > uploaded.tsv
           sha256sum ApertureCue-windows-x64.zip ApertureCue-linux-x64.tar.gz SHA256SUMS.txt | sort > local.sha256
           sed 's/^sha256://; s/\t/  /' uploaded.tsv | sort > uploaded.sha256
           diff -u local.sha256 uploaded.sha256
-          gh release edit "$PREVIEW_TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
-          published_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$PREVIEW_TAG" --jq .object.sha)
-          test "$published_sha" = "$PREVIEW_SOURCE"
-          printf '%s\n' "$release"
