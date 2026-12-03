@@ -9,8 +9,10 @@ import zipfile
 folder, revision = Path(sys.argv[1]), sys.argv[2]
 
 def print_checksum(path):
+    digest = hashlib.sha256()
     with path.open('rb') as stream:
-        digest = hashlib.file_digest(stream, 'sha256')
+        for block in iter(lambda: stream.read(1024 * 1024), b''):
+            digest.update(block)
     print(f'{digest.hexdigest()}  {path.name}', flush=True)
 
 
@@ -50,6 +52,14 @@ for target, archive, executable in [('windows-x64', 'zip', b'MZ'), ('linux-x64',
                 original = subprocess.check_output(['git', 'show', f'{revision}:{tracked[name]}'])
                 assert content.replace(b'\r\n', b'\n') == original, name
         assert not any(x.endswith(('/Verified.acshow', '/video.mp4')) for x in actual)
+        if target == 'windows-x64' and '--app-local-swift' in sys.argv[3:]:
+            runtimes = {name for name in actual if name.startswith(prefix + 'resources/bridge/') and name.lower().endswith('.dll')}
+            assert prefix + 'resources/bridge/swiftCore.dll' in runtimes
+            for name in runtimes:
+                with packed.open(actual[name]) as library:
+                    assert library.read(2) == b'MZ', name
+            for name in ['Swift.txt', 'Foundation.txt', 'Corelibs-Foundation.txt', 'Corelibs-Dispatch.txt', 'ICU.txt', 'Sources.txt']:
+                assert packed.read(actual[prefix + 'swift-runtime-licenses/' + name]).strip(), name
     print_checksum(path)
 
 if '--installers' in sys.argv[3:]:
@@ -78,3 +88,21 @@ if '--installers' in sys.argv[3:]:
     with setup.open('rb') as executable:
         assert executable.read(2) == b'MZ'
     print_checksum(setup)
+
+if '--spout' in sys.argv[3:]:
+    path = folder / 'ApertureCue-Spout-windows-x64.zip'
+    prefix = 'ApertureCue-Spout-windows-x64/'
+    with zipfile.ZipFile(path) as package:
+        entries = {name.replace('\\', '/').rstrip('/'): name for name in package.namelist()}
+        for name in entries:
+            assert name == prefix[:-1] or name.startswith(prefix), name
+            assert '..' not in PurePosixPath(name).parts, name
+        with package.open(entries[prefix + 'aperturecue-spout.exe']) as executable:
+            assert executable.read(2) == b'MZ'
+        for name in ['LICENSE-ApertureCue.txt', 'LICENSE-Spout2.txt', 'START-HERE.md', 'UPSTREAM.txt']:
+            assert package.read(entries[prefix + name]).strip(), name
+        assert b'6b68a5b4fdeca6130b851e5f9366467a844860e5' in package.read(entries[prefix + 'UPSTREAM.txt'])
+        for name in ['CMakeLists.txt', 'Receiver.cpp', 'Probe.cpp']:
+            expected = subprocess.check_output(['git', 'show', f'{revision}:optional/spout/{name}'])
+            assert package.read(entries[prefix + 'source/' + name]).replace(b'\r\n', b'\n') == expected, name
+    print_checksum(path)

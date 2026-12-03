@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: aperturecue-stage10-preview-3
+  group: aperturecue-stage10-preview-4
 
 jobs:
   publish:
@@ -19,9 +19,11 @@ jobs:
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ github.token }}
-      PREVIEW_SOURCE: d16fb3974cba6b1ab88c80309395cfd1f7186dec
-      PREVIEW_RUN: '47108823240'
-      PREVIEW_TAG: v0.1.0-stage10-preview.3
+      PREVIEW_SOURCE: 3da29bbabafd3b7f1c66c317a1ebcf913328e515
+      PREVIEW_RUN: '47137754293'
+      SPOUT_SOURCE: f6a5193092ed8848675907a130ccd40c8fa94c23
+      SPOUT_RUN: '47132330258'
+      PREVIEW_TAG: v0.1.0-stage10-preview.4
     steps:
       - name: Check out preview promotion code and source history
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -40,8 +42,16 @@ jobs:
           ' "$RUNNER_TEMP/preview/run.json"
           gh run download "$PREVIEW_RUN" --dir "$RUNNER_TEMP/preview/artifacts" \
             --name "ApertureCue-linux-x64-$PREVIEW_SOURCE" --name "ApertureCue-windows-x64-$PREVIEW_SOURCE"
+          gh run view "$SPOUT_RUN" --json headSha,conclusion,jobs > "$RUNNER_TEMP/preview/spout.json"
+          jq -e --arg sha "$SPOUT_SOURCE" '
+            .headSha == $sha and .conclusion == "success" and
+            ([.jobs[] | select(.conclusion == "success") | .name] == ["loopback"])
+          ' "$RUNNER_TEMP/preview/spout.json"
+          git diff --quiet "$SPOUT_SOURCE" "$PREVIEW_SOURCE" -- optional/spout desktop/src Sources/ApertureCueBridge
+          gh run download "$SPOUT_RUN" --dir "$RUNNER_TEMP/preview/artifacts" --name "ApertureCue-Spout-windows-x64-$SPOUT_SOURCE"
           mv "$RUNNER_TEMP"/preview/artifacts/*/ApertureCue-* "$RUNNER_TEMP/preview/"
-          python3 .github/scripts/verify-desktop-package.py "$RUNNER_TEMP/preview" "$PREVIEW_SOURCE" --installers | tee "$RUNNER_TEMP/preview/SHA256SUMS.txt"
+          python3 .github/scripts/verify-desktop-package.py "$RUNNER_TEMP/preview" "$PREVIEW_SOURCE" \
+            --installers --app-local-swift --spout | tee "$RUNNER_TEMP/preview/SHA256SUMS.txt"
       - name: Attach verified packages to the prepared preview draft
         shell: bash
         run: |
@@ -50,7 +60,7 @@ jobs:
           release_id=$(gh api "repos/$GITHUB_REPOSITORY/releases" | jq -r --arg tag "$PREVIEW_TAG" --arg sha "$PREVIEW_SOURCE" \
             '.[] | select(.tag_name == $tag and .draft and .prerelease and .target_commitish == $sha) | .id')
           test -n "$release_id"
-          assets=(ApertureCue-windows-x64.zip ApertureCue-windows-x64-setup.exe ApertureCue-linux-x64.tar.gz ApertureCue-linux-x64.deb SHA256SUMS.txt)
+          assets=(ApertureCue-windows-x64.zip ApertureCue-windows-x64-setup.exe ApertureCue-linux-x64.tar.gz ApertureCue-linux-x64.deb ApertureCue-Spout-windows-x64.zip SHA256SUMS.txt)
           gh release upload "$PREVIEW_TAG" --repo "$GITHUB_REPOSITORY" "${assets[@]}"
           gh api "repos/$GITHUB_REPOSITORY/releases/$release_id/assets" --jq '.[] | [.digest, .name] | @tsv' > uploaded.tsv
           sha256sum "${assets[@]}" | sort > local.sha256
