@@ -12,6 +12,7 @@ void main() {
 const maskSource = `
 uniform int maskCount;
 uniform vec4 maskStyle[9];
+uniform vec4 maskRect[9];
 uniform sampler2D maskPoints;
 uniform mat3 maskInverse;
 
@@ -24,19 +25,30 @@ float maskCoverage(vec2 uv, vec2 screen) {
   for (int k = 0; k < maskCount; ++k) {
     vec4 style = maskStyle[k];
     int flags = int(style.w), count = int(style.x), offset = int(style.y);
-    vec3 q = maskInverse * vec3((flags & 1) != 0 ? screen : uv, 1.0);
-    vec2 p = (flags & 1) != 0 ? screen : q.xy / q.z;
+    vec2 p = screen;
+    if ((flags & 1) == 0) {
+      vec3 q = maskInverse * vec3(uv, 1.0);
+      p = q.xy / q.z;
+    }
     if (any(isnan(p)) || any(isinf(p))) return 0.0;
     bool inside = false;
     float distance = 1e20;
-    vec2 b = maskPoint(offset + count - 1);
-    for (int i = 0; i < count; ++i) {
-      vec2 a = maskPoint(offset + i), edge = b - a;
-      float squared = dot(edge, edge);
-      float t = squared > 0.0 ? clamp(dot(p - a, edge) / squared, 0.0, 1.0) : 0.0;
-      distance = min(distance, length(p - a - t * edge));
-      if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) inside = !inside;
-      b = a;
+    if ((flags & 8) != 0) {
+      vec4 bounds = maskRect[k];
+      vec2 d = max(bounds.xy - p, p - bounds.zw);
+      float edge = max(d.x, d.y);
+      inside = edge <= 0.0;
+      distance = inside ? -edge : length(max(d, 0.0));
+    } else {
+      vec2 b = maskPoint(offset + count - 1);
+      for (int i = 0; i < count; ++i) {
+        vec2 a = maskPoint(offset + i), edge = b - a;
+        float squared = dot(edge, edge);
+        float t = squared > 0.0 ? clamp(dot(p - a, edge) / squared, 0.0, 1.0) : 0.0;
+        distance = min(distance, length(p - a - t * edge));
+        if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+        b = a;
+      }
     }
     inside = inside || distance == 0.0;
     bool inverted = (flags & 2) != 0;
@@ -130,7 +142,8 @@ void main() {
     float checker = mod(floor(uv.x * 12.0) + floor(uv.y * 12.0), 2.0);
     texel = vec4(vec3(mix(0.18, 0.86, checker)), 1.0);
   }
-  vec3 tinted = pow(clamp(texel.rgb * color * brightness, 0.0, 1.0), vec3(1.0 / gamma));
+  vec3 tinted = clamp(texel.rgb * color * brightness, 0.0, 1.0);
+  if (gamma != 1.0) tinted = pow(tinted, vec3(1.0 / gamma));
   float alpha = texel.a * opacity * shapeCoverage * maskCoverage(uv, canvasPoint) * (feather > 0.0 ? smoothstep(0.0, feather, border) : 1.0);
   pixel = vec4(tinted * alpha, alpha);
 }`;
@@ -159,7 +172,7 @@ export class ProjectRenderer {
     this.canvas = canvas;
     const gl = this.gl = canvas.getContext('webgl2', { alpha: false, antialias: false, preserveDrawingBuffer: true });
     if (!gl) throw new Error('This desktop session could not initialize WebGL 2.');
-    const maskUniforms = ['corners', 'image', 'opacity', 'maskCount', 'maskStyle[0]', 'maskPoints', 'maskInverse'];
+    const maskUniforms = ['corners', 'image', 'opacity', 'maskCount', 'maskStyle[0]', 'maskRect[0]', 'maskPoints', 'maskInverse'];
     this.layerPass = this.program(fragmentSource, [...maskUniforms, 'worldToLocal', 'localToSource', 'stroke', 'color', 'triangle',
       'kind', 'generator', 'strokeCount', 'strokeWidth', 'gamma', 'brightness', 'feather', 'useImage', 'incomingImage', 'incomingWeight']);
     this.postPass = this.program(postSource, maskUniforms);
@@ -171,6 +184,7 @@ export class ProjectRenderer {
     this.transparent = this.texture([0, 0, 0, 0]);
     this.strokes = new Map();
     this.masks = new Map();
+    this.uploadedSizes = new WeakMap();
     this.targets = [];
     gl.enable(gl.BLEND);
     gl.clearColor(0, 0, 0, 1);
@@ -200,9 +214,17 @@ export class ProjectRenderer {
 
   upload(texture, element) {
     const gl = this.gl;
+    const width = element.videoWidth || element.naturalWidth || element.width;
+    const height = element.videoHeight || element.naturalHeight || element.height;
+    const oldSize = this.uploadedSizes.get(texture);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, element);
+    if (oldSize?.width === width && oldSize?.height === height) {
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, element);
+    } else {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, element);
+      this.uploadedSizes.set(texture, { width, height });
+    }
   }
 
   forget(texture) { this.gl.deleteTexture(texture); }
@@ -259,13 +281,21 @@ export class ProjectRenderer {
 
   prepareMasks(key, masks) {
     if (!masks.length) return;
-    const gl = this.gl, style = [], coordinates = [];
+    const gl = this.gl, style = [], coordinates = [], rectangles = [];
     for (const { contour, settings, legacy } of masks) {
-      const flags = Number(settings.space === 'outputCanvas') | (Number(settings.inverted) << 1) | (Number(legacy) << 2);
+      const rectangle = contour.length === 4 && contour.every((point, i) => {
+        const next = contour[(i + 1) % 4];
+        return (point.x === next.x) !== (point.y === next.y);
+      });
+      const bounds = rectangle ? [Math.min(...contour.map(point => point.x)), Math.min(...contour.map(point => point.y)),
+        Math.max(...contour.map(point => point.x)), Math.max(...contour.map(point => point.y))] : [0, 0, 0, 0];
+      rectangles.push(...bounds);
+      const flags = Number(settings.space === 'outputCanvas') | (Number(settings.inverted) << 1) | (Number(legacy) << 2) |
+        (Number(rectangle) << 3);
       style.push(contour.length, coordinates.length / 2, settings.feather, flags);
-      for (const point of contour) coordinates.push(point.x, point.y);
+      if (!rectangle) for (const point of contour) coordinates.push(point.x, point.y);
     }
-    const rows = Math.ceil(coordinates.length / 512), flat = new Float32Array(rows * 512);
+    const rows = Math.max(1, Math.ceil(coordinates.length / 512)), flat = new Float32Array(rows * 512);
     flat.set(coordinates);
     const texture = gl.createTexture();
     gl.activeTexture(gl.TEXTURE2);
@@ -273,7 +303,7 @@ export class ProjectRenderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG32F, 256, rows, 0, gl.RG, gl.FLOAT, flat);
-    this.masks.set(key, { texture, style, count: masks.length });
+    this.masks.set(key, { texture, style, rectangles, count: masks.length });
   }
 
   bindMasks(u, key, inverse = identity) {
@@ -283,6 +313,7 @@ export class ProjectRenderer {
     gl.uniform1i(u.maskCount, mask?.count ?? 0);
     if (!mask) return;
     gl.uniform4fv(u['maskStyle[0]'], mask.style);
+    gl.uniform4fv(u['maskRect[0]'], mask.rectangles);
     gl.uniformMatrix3fv(u.maskInverse, false, columnMajor(inverse));
   }
 
@@ -296,6 +327,7 @@ export class ProjectRenderer {
   intermediate(depth, modelDepth = false) {
     const gl = this.gl, { width, height } = this.canvas;
     let target = this.targets[depth];
+    let needsCheck = !target;
     if ((depth + 1 + Number(modelDepth || this.targets[0]?.depth != null)) * width * height > 67108864) {
       throw new Error('The composition exceeds the intermediate texture budget.');
     }
@@ -311,12 +343,13 @@ export class ProjectRenderer {
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
     if (modelDepth && !target.depth) {
+      needsCheck = true;
       target.depth = gl.createRenderbuffer();
       gl.bindRenderbuffer(gl.RENDERBUFFER, target.depth);
       gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, width, height);
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, target.depth);
     }
-    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+    if (needsCheck && gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
       if (target.depth) gl.deleteRenderbuffer(target.depth);
       gl.deleteFramebuffer(target.framebuffer);
       gl.deleteTexture(target.texture);
